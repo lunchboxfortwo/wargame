@@ -62,6 +62,14 @@ func show_setup(settings: Dictionary) -> void:
 
 func _setup_header() -> void:
 	var header := _row(_body, 8)
+	var crest := TextureRect.new()
+	crest.texture = preload("res://assets/wargame-icon.png")
+	crest.custom_minimum_size = Vector2(56, 56)
+	crest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	crest.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	crest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header.add_child(crest)
 	var heading := _label(header, "Skirmish Setup", 42, Hud.INK, Hud.TITLE_FONT)
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var audio := _button(header, "Audio On", Callable())
