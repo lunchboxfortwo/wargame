@@ -104,13 +104,17 @@ func _add_actor(actor: Actor) -> void:
 	var model_id := actor.kind
 	if model_id == "keep":
 		model_id = game.world.factions[actor.faction].civ.get("keep", "teuton_keep")
-	var model: Node3D = map.models.make(model_id, actor.faction)
+	var model: Node3D = map.make_actor_model(model_id, actor.faction)
 	root.add_child(model)
 	var size: Vector3 = map.models.dimensions(model_id)
 	if actor.kind.ends_with("_gate"):
 		# Gate leaves fit the same one-tile grid span as straight pieces.
 		model.scale.x = 1.04 / size.x
 		size.x = 1.04
+	elif actor.kind == "stone_wall_segment" and not game.world.factions[actor.faction].playable:
+		var span := 1.43 if absf(actor.facing.x) > 0.1 and absf(actor.facing.y) > 0.1 else 1.04
+		model.scale.x = span / size.x
+		size.x = span
 	model.rotation.y = actor.facing.angle_to(Vector2.DOWN)
 	add_child(root)
 	var view := {"root": root, "model": model, "height": size.y, "radius": maxf(size.x, size.z) * 0.5,

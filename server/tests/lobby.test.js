@@ -95,6 +95,35 @@ function mirror(snapshot) {
   };
 }
 
+test('every map is listed and starts a match on the requested battlefield', async t => {
+  const app = await fixture(t);
+  for (const [mapId, mapName, width, height] of [
+    ['archipelago_river', 'Archipelago River', 96, 64],
+    ['twin_castles', 'Twin Castles', 80, 80],
+    ['frostfjord_crossing', 'Frostfjord Crossing', 96, 76],
+    ['three_beacons', 'Three Beacons', 96, 76],
+    ['citadel_of_the_sun', 'Citadel of the Sun', 96, 76],
+  ]) {
+    const creation = await post(app, { hostName: 'Harbor', mapId, botCount: 1 });
+    assert.equal(creation.status, 201);
+    const { room, playerToken } = creation.body;
+    const listing = await app.request(`/api/lobbies?code=${room.code}`);
+    assert.equal(listing.body.rooms[0].mapName, mapName);
+    const host = await app.connect(room.roomId);
+    host.send('C2S_JOIN', { playerToken });
+    const waiting = await host.take(SNAPSHOT);
+    assert.equal(waiting.room.mapId, mapId);
+    host.send('C2S_SET_READY', { ready: true });
+    await host.take(LOBBY, message => message.room.players.every(player => player.ready));
+    host.send('C2S_START_MATCH');
+    const started = await host.take(SNAPSHOT);
+    assert.equal(started.room.mapId, mapId);
+    assert.equal(started.match.width, width);
+    assert.equal(started.match.height, height);
+    host.socket.close();
+  }
+});
+
 test('directory, ready room, ordered match and exact mobile reconnect', { timeout: 10_000 }, async t => {
   const app = await fixture(t);
   assert.deepEqual(await app.request('/health'), { status: 200, body: { status: 'ok', tickRate: 10 } });

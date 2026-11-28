@@ -33,8 +33,14 @@ var _retry: Button
 func _ready() -> void:
 	world = World.new()
 	# The online maps use centered world coordinates. Keep the starting seats on land.
-	_scale = Vector2(1.0, 0.44) if map.map_id == "archipelago_river" else Vector2(1.15, 0.50)
-	_skew = 0.16 if map.map_id == "archipelago_river" else 0.0
+	match map.map_id:
+		"archipelago_river":
+			_scale = Vector2(1.0, 0.44)
+			_skew = 0.16
+		"twin_castles":
+			_scale = Vector2(1.15, 0.50)
+		_:
+			_scale = Vector2(1.0, 0.48)
 	for color: String in Session.COLORS:
 		map.models.colors[Session.COLORS.find(color)] = Color(color)
 	var me := session.player()

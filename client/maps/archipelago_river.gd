@@ -94,6 +94,10 @@ func ground_position(point: Vector2, naval := false) -> Vector3:
 	return Vector3(point.x, 0.11 if naval else maxf(0.15, ground_height(point)), point.y)
 
 
+func make_actor_model(kind: String, faction: int) -> Node3D:
+	return models.make(kind, faction)
+
+
 func pick_ground(screen: Vector2) -> Vector2:
 	var origin: Vector3 = _camera.project_ray_origin(screen)
 	var ray: Vector3 = _camera.project_ray_normal(screen)

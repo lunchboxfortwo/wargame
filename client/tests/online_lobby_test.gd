@@ -3,6 +3,8 @@ extends SceneTree
 const Launcher := preload("res://game/launcher.tscn")
 const Directory := preload("res://net/lobby_directory.gd")
 const Session := preload("res://net/online_session.gd")
+const MAP_CHOICES := ["Archipelago River", "Twin Castles", "Frostfjord Crossing", "Three Beacons", "Citadel of the Sun"]
+const ALTERNATE_MAPS := ["twin_castles", "frostfjord_crossing", "three_beacons", "citadel_of_the_sun"]
 
 var _launcher: Node3D
 var _host: Session
@@ -102,6 +104,10 @@ func _run() -> void:
 		return
 	_guest.leave()
 	await create_timer(0.6).timeout
+	_guest = null
+	for index in ALTERNATE_MAPS.size():
+		if not await _check_map_launch(base, index + 1, ALTERNATE_MAPS[index]):
+			return
 	if not _check(_errors.is_empty(), "Unexpected server errors: " + ", ".join(_errors)):
 		return
 	print("Online checks passed (lobby creation, live touch and mouse placement, synchronized commands, reconnect and match exit).")
@@ -118,6 +124,12 @@ func _create_host(base: String) -> bool:
 	lobbies._connect_server()
 	_button(lobbies, "Create Lobby").pressed.emit()
 	var options: Array[Node] = lobbies._body.find_children("*", "OptionButton", true, false)
+	var map_picker: OptionButton = options[0]
+	var captions: Array = []
+	for index in map_picker.item_count:
+		captions.append(map_picker.get_item_text(index))
+	if not _check(captions == MAP_CHOICES, "The Create Room map picker is missing maps."):
+		return false
 	options[1].select(1)
 	options[2].select(1)
 	var create := _button(lobbies, "Create Open Room")
@@ -130,6 +142,39 @@ func _create_host(base: String) -> bool:
 	_host = lobbies.session
 	_host.failed.connect(func(code): _errors.append(code))
 	return await _until(func(): return lobbies._page == "ready", "Host joined the ready room.")
+
+
+func _check_map_launch(base: String, index: int, id: String) -> bool:
+	var lobbies = _launcher.online
+	_button(lobbies, "Create Lobby").pressed.emit()
+	var picker: OptionButton = lobbies._body.find_children("*", "OptionButton", true, false)[0]
+	picker.select(index)
+	_button(lobbies, "Create Open Room").pressed.emit()
+	if not await _until(func(): return lobbies._page == "ready", "Host created " + id):
+		return false
+	_host = lobbies.session
+	_guest = _make_session()
+	_guest.join(base, _host.room.code, "Sable")
+	if not await _until(func(): return _same_room() and _host.room.players.size() == 2, "Guest joined " + id):
+		return false
+	_host.set_player_ready(true)
+	_guest.set_player_ready(true)
+	if not await _until(func(): return _same_room() and _host.player().ready and _guest.player().ready, "Both ready on " + id):
+		return false
+	_button(lobbies, "Start Match").pressed.emit()
+	if not await _until(func(): return is_instance_valid(_launcher.online_match) and _in_sync(), "Started " + id):
+		return false
+	if not _check(_launcher.arena.map_id == id and _guest.room.mapId == id, "Lobby opened the wrong scene for " + id):
+		return false
+	for actor in _launcher.online_match.world.actors.values():
+		var cell := Vector2i(actor.position.round())
+		if not _check(_launcher.arena.walkable(cell, false, false), "Online seat spawned off land on " + id):
+			return false
+	if not await _leave_match():
+		return false
+	_guest.leave()
+	_guest = null
+	return true
 
 
 func _place_building(builder: String, caption: String, tile: Vector2, touch: bool) -> bool:

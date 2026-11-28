@@ -4,6 +4,7 @@ const Audio := preload("res://audio/sfx.gd")
 const Catalog := preload("res://data/roster.gd")
 const Civs := preload("res://data/civilizations.gd")
 const Ring := preload("queue_ring.gd")
+const World := preload("res://sim/world.gd")
 const TITLE_FONT := preload("res://assets/fonts/PlayfairDisplay.ttf")
 const UI_FONT := preload("res://assets/fonts/DMSans.ttf")
 const INK := Color("#f5eddb")
@@ -36,6 +37,9 @@ var _layout_key := ""
 var _build_tab := "Civic"
 var _wall_material := "wooden"
 var _target_height := 56.0
+var _beacon_panel: PanelContainer
+var _beacon_dots: Array[Label] = []
+var _beacon_timer: Label
 
 
 func _ready() -> void:
@@ -63,6 +67,8 @@ func _ready() -> void:
 	_upgrade = _button(stats, "Upgrade", game.upgrade, 164.0)
 	_upgrade.add_theme_font_size_override("font_size", 14)
 	_upgrade.visible = not game.settings.is_empty()
+	if not game.world.beacons.is_empty():
+		_open_beacon_panel()
 
 	_thumb = HBoxContainer.new()
 	_thumb.add_theme_constant_override("separation", 6)
@@ -92,6 +98,8 @@ func _ready() -> void:
 
 func refresh() -> void:
 	var world = game.world
+	if _beacon_panel:
+		_refresh_beacons()
 	for resource in Catalog.RESOURCES:
 		_numbers[resource].text = str(world.stock(0)[resource])
 	var counts: Vector3i = world.population(0)
@@ -173,6 +181,34 @@ func refresh() -> void:
 			_title.text = "No selection"
 			_detail.text = "Tap a unit or a building to give orders"
 	position_controls()
+
+
+func _open_beacon_panel() -> void:
+	_beacon_panel = _panel()
+	_beacon_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var row := _row(_beacon_panel, 13)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for beacon: Dictionary in game.world.beacons:
+		var station := _row(row, 4)
+		station.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_beacon_dots.append(_label(station, "●", 14, AMBER))
+		_label(station, beacon.name, 14, INK)
+	_beacon_timer = _label(row, "", 14, AMBER)
+
+
+func _refresh_beacons() -> void:
+	var world = game.world
+	for index in _beacon_dots.size():
+		var beacon: Dictionary = world.beacons[index]
+		var dot := _beacon_dots[index]
+		dot.text = "◌" if beacon.contested else "●"
+		var color: Color = MUTED if beacon.owner < 0 else game.map.models.colors[beacon.owner].lightened(0.30)
+		dot.add_theme_color_override("font_color", color)
+	_beacon_timer.visible = world.beacon_hold_owner >= 0
+	if _beacon_timer.visible:
+		var seconds := ceili(world.beacon_hold_ticks * World.TICK_SECONDS)
+		var caption := "Victory in" if world.beacon_hold_owner == 0 else "Defeat in"
+		_beacon_timer.text = "%s %02d:%02d" % [caption, floori(seconds / 60.0), seconds % 60]
 
 
 func _rebuild(screen: String, selected) -> void:
@@ -372,6 +408,9 @@ func position_controls() -> void:
 	var margin := 16.0
 	_top.reset_size()
 	_top.position = safe.position + Vector2(margin, margin)
+	if _beacon_panel:
+		_beacon_panel.reset_size()
+		_beacon_panel.position = _top.position + Vector2(0, _top.size.y + 7)
 	_thumb.reset_size()
 	_thumb.position = Vector2(safe.position.x + margin, safe.end.y - _thumb.size.y - margin)
 	_context.reset_size()

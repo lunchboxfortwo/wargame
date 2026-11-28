@@ -1,7 +1,12 @@
 extends Node3D
 
-const ARCHIPELAGO := preload("res://maps/archipelago_river.tscn")
-const TWIN_CASTLES := preload("res://maps/twin_castles.tscn")
+const MAP_SCENES := {
+	"archipelago_river": preload("res://maps/archipelago_river.tscn"),
+	"twin_castles": preload("res://maps/twin_castles.tscn"),
+	"frostfjord_crossing": preload("res://maps/frostfjord_crossing.tscn"),
+	"three_beacons": preload("res://maps/three_beacons.tscn"),
+	"citadel_of_the_sun": preload("res://maps/citadel_of_the_sun.tscn"),
+}
 const Online := preload("res://ui/online_lobbies.gd")
 const OnlineMatch := preload("online_match.gd")
 const Session := preload("res://net/online_session.gd")
@@ -75,7 +80,8 @@ func _open_map(preview: bool, map_id := "") -> void:
 	if is_instance_valid(arena):
 		remove_child(arena)
 		arena.queue_free()
-	var scene := TWIN_CASTLES if (settings.map if map_id.is_empty() else map_id) == "twin_castles" else ARCHIPELAGO
+	var id: String = settings.map if map_id.is_empty() else map_id
+	var scene: PackedScene = MAP_SCENES.get(id, MAP_SCENES.archipelago_river)
 	arena = scene.instantiate()
 	arena.preview_only = preview
 	arena.match_settings = settings.duplicate()

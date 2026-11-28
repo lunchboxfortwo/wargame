@@ -9,10 +9,10 @@ const Audio := preload("res://audio/sfx.gd")
 const Prefs := preload("res://net/preferences.gd")
 const Directory := preload("res://net/lobby_directory.gd")
 const Session := preload("res://net/online_session.gd")
+const Maps := preload("res://maps/map_catalog.gd")
 
 const CIVS := ["teutons", "vikings", "ottomans", "japanese", "random"]
 const CIV_LABELS := ["Teutons", "Vikings", "Turks/Ottomans", "Japanese", "Random"]
-const MAPS := ["archipelago_river", "twin_castles"]
 const SPEEDS := ["normal", "fast"]
 const COLOR_NAMES := ["Crimson", "Azure", "Forest", "Amber"]
 
@@ -106,11 +106,11 @@ func _show_create() -> void:
 	_page = "create"
 	_open("Create Lobby", "Back to Lobbies", show_browser)
 	var fields := UI.row(_body)
-	var map := _field_options(fields, "Map", ["Archipelago River", "Twin Castles"])
+	var map := _field_options(fields, "Map", Maps.NAMES.values())
 	var speed := _field_options(fields, "Speed", ["Normal", "Fast"])
 	var bots := _field_options(fields, "Bots", ["0", "1", "2", "3"])
 	_create_button = UI.button(_body, "Create Open Room", func():
-		_create_room(MAPS[map.selected], SPEEDS[speed.selected], bots.selected), _height, 0.0, true)
+		_create_room(Maps.NAMES.keys()[map.selected], SPEEDS[speed.selected], bots.selected), _height, 0.0, true)
 	_layout()
 
 

@@ -3,6 +3,7 @@ extends CanvasLayer
 const Audio := preload("res://audio/sfx.gd")
 const Civs := preload("res://data/civilizations.gd")
 const Hud := preload("map_hud.gd")
+const Maps := preload("res://maps/map_catalog.gd")
 
 var launcher
 var _shade: ColorRect
@@ -11,6 +12,7 @@ var _body: VBoxContainer
 var _groups := {}
 var _summaries := {}
 var _settings: Dictionary
+var _map_choices: GridContainer
 
 
 func _ready() -> void:
@@ -40,22 +42,24 @@ func show_setup(settings: Dictionary) -> void:
 			_choice(cards, civ.name, seat, id)
 		_summaries[seat] = _label(column, "", 14, Hud.MUTED)
 	_separator()
-	var options := _row(_body, 22)
-	var maps := _column(options, 7)
-	maps.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var maps := _column(_body, 7)
 	_label(maps, "MAP", 14, Hud.AMBER)
-	var map_choices := _row(maps, 7)
-	_choice(map_choices, "Archipelago River", "map", "archipelago_river")
-	_choice(map_choices, "Twin Castles", "map", "twin_castles")
-	var levels := _column(options, 7)
-	levels.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_map_choices = GridContainer.new()
+	_map_choices.add_theme_constant_override("h_separation", 7)
+	_map_choices.add_theme_constant_override("v_separation", 7)
+	maps.add_child(_map_choices)
+	for id: String in Maps.NAMES:
+		_choice(_map_choices, Maps.NAMES[id], "map", id)
+	_separator()
+	var actions := _row(_body, 22)
+	var levels := _column(actions, 7)
 	_label(levels, "DIFFICULTY", 14, Hud.AMBER)
 	var difficulty := _row(levels, 7)
 	for index in 3:
 		_choice(difficulty, ["Easy", "Normal", "Hard"][index], "difficulty", index)
-	_separator()
-	var launch := _button(_body, "Start Match", launcher.start_match, true)
+	var launch := _button(actions, "Start Match", launcher.start_match, true)
 	launch.custom_minimum_size.y = 60
+	launch.size_flags_vertical = Control.SIZE_SHRINK_END
 	_update_choices()
 	_position_panel()
 
@@ -84,6 +88,8 @@ func show_result(result: int) -> void:
 	var title := "Victory" if result == 0 else ("Draw" if result == -2 else "Defeat")
 	var detail := "The enemy Keep has fallen." if result == 0 else (
 		"Both Keeps have fallen." if result == -2 else "Your Keep has fallen.")
+	if launcher.arena.skirmish.world.beacon_victory:
+		detail = "You held all three Watch-Beacons." if result == 0 else "The enemy held all three Watch-Beacons."
 	_heading(title, detail)
 	_separator()
 	var actions := _row(_body, 9)
@@ -104,6 +110,7 @@ func _open_panel(width: int) -> void:
 		_panel.queue_free()
 	_groups.clear()
 	_summaries.clear()
+	_map_choices = null
 	_shade.show()
 	_panel = PanelContainer.new()
 	_panel.custom_minimum_size.x = width
@@ -123,8 +130,12 @@ func _open_panel(width: int) -> void:
 func _position_panel() -> void:
 	if not _panel:
 		return
-	_panel.reset_size()
 	var safe := Hud.safe_area(get_viewport(), get_window())
+	if _map_choices:
+		_map_choices.columns = 3 if safe.size.x >= 768 else 2
+		for button: Button in _groups.map:
+			button.custom_minimum_size.y = Hud.touch_height(get_viewport(), get_window())
+	_panel.reset_size()
 	_panel.position = (safe.get_center() - _panel.size * 0.5).round()
 
 

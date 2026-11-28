@@ -10,6 +10,9 @@ const Combat := preload("attack_control.gd")
 const TICK_SECONDS := 0.1
 const MAX_QUEUE := 5
 const GATE_ALERT_RADIUS := 2.8
+const BEACON_RADIUS := 4.5
+const BEACON_CAPTURE_TICKS := 40
+const BEACON_HOLD_TICKS := 1800
 
 var tick := 0
 var accumulator := 0.0
@@ -20,6 +23,10 @@ var projectiles: Array[Dictionary] = []
 var grid: Grid
 var controllers: Array = []
 var match_result := -1
+var beacons: Array[Dictionary] = []
+var beacon_hold_owner := -1
+var beacon_hold_ticks := 0
+var beacon_victory := false
 var _keeps := {}
 var _tower_ramp: Callable
 
@@ -36,12 +43,66 @@ static func _flat_ground(_cell: Vector2i, naval: bool, _placement: bool) -> bool
 	return not naval
 
 
-func add_faction(id: int, starting_stock := {}, civ_id := "") -> void:
+func add_faction(id: int, starting_stock := {}, civ_id := "", playable := true) -> void:
 	var stock := {}
 	for resource in Catalog.RESOURCES:
 		stock[resource] = clampi(starting_stock.get(resource, 0), 0, 500)
 	factions[id] = {"stock": stock, "tier": 1, "allies": [id], "civ_id": civ_id,
-		"civ": Civs.config(civ_id), "upgrade_end": 0, "definitions": {}, "market_trades": {}}
+		"civ": Civs.config(civ_id), "upgrade_end": 0, "definitions": {}, "market_trades": {}, "playable": playable}
+
+
+func add_beacon(label: String, point: Vector2) -> void:
+	beacons.append({"name": label, "position": point, "owner": -1, "challenger": -1,
+		"capture_progress": 0.0, "income_ticks": 0, "contested": false})
+
+
+func _step_beacons() -> void:
+	for beacon in beacons:
+		var present := -1
+		beacon.contested = false
+		for actor: Actor in actors.values():
+			if actor.faction < 0 or not actor.is_unit() or actor.is_naval() or actor.carrier != 0:
+				continue
+			if not factions[actor.faction].playable or actor.position.distance_squared_to(beacon.position) > BEACON_RADIUS ** 2:
+				continue
+			if present >= 0 and present != actor.faction:
+				beacon.contested = true
+				break
+			present = actor.faction
+		if not beacon.contested:
+			if present < 0 or present == beacon.owner:
+				beacon.challenger = -1
+				beacon.capture_progress = 0.0
+			else:
+				if beacon.challenger != present:
+					beacon.challenger = present
+					beacon.capture_progress = 0.0
+				beacon.capture_progress += 1.0 / BEACON_CAPTURE_TICKS
+				if is_equal_approx(beacon.capture_progress, 1.0):
+					# An enemy-held beacon must be neutralized before it can be claimed.
+					beacon.owner = present if beacon.owner < 0 else -1
+					beacon.capture_progress = 0.0
+					beacon.income_ticks = 0
+					continue
+		if beacon.owner >= 0:
+			beacon.income_ticks += 1
+			if beacon.income_ticks == 10:
+				deposit(beacon.owner, "Gold", 2)
+				beacon.income_ticks = 0
+
+	var owner: int = beacons[0].owner
+	if owner >= 0 and beacons.all(func(beacon: Dictionary) -> bool: return beacon.owner == owner):
+		if beacon_hold_owner != owner:
+			beacon_hold_owner = owner
+			beacon_hold_ticks = BEACON_HOLD_TICKS
+		else:
+			beacon_hold_ticks -= 1
+			if beacon_hold_ticks == 0:
+				beacon_victory = true
+				match_result = owner
+	else:
+		beacon_hold_owner = -1
+		beacon_hold_ticks = 0
 
 
 func definition(faction: int, kind: String) -> Dictionary:
@@ -169,7 +230,7 @@ func spawn(kind: String, faction: int, point: Vector2, facing := Vector2.DOWN) -
 			actor.tags.append("Fence")
 	if kind == "shipyard":
 		actor.tags.append("SeaBuilding")
-	if kind == "keep":
+	if kind == "keep" and factions[faction].playable:
 		_keeps[faction] = actor.id
 	if kind in ["wheat_farm", "house", "storage", "market", "shipyard"]:
 		actor.tags.append("Economic")
@@ -235,6 +296,8 @@ func step() -> void:
 		if actor.hp <= 0 or actor.faction < 0 and actor.supply <= 0:
 			_remove(actor)
 	_check_result()
+	if match_result == -1 and not beacons.is_empty():
+		_step_beacons()
 
 
 func _step_unit(actor: Actor) -> void:
@@ -312,7 +375,8 @@ func _step_structure(actor: Actor) -> void:
 			grid.changed_gate()
 		actor.gate_open = open
 	# Legacy wall layouts without civilizations use their towers as rampart positions only.
-	if actor.definition.has("attack") and (not actor.is_wall() or not factions[actor.faction].civ.is_empty()):
+	if actor.definition.has("attack") and (not actor.is_wall() or not factions[actor.faction].civ.is_empty()
+			or not factions[actor.faction].playable):
 		Combat.step(self, actor, true)
 	if actor.queue.is_empty():
 		return

@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Launcher := preload("res://game/launcher.tscn")
+const MAP_IDS := ["archipelago_river", "twin_castles", "frostfjord_crossing", "three_beacons", "citadel_of_the_sun"]
 var failures := 0
 
 
@@ -13,7 +14,7 @@ func _run() -> void:
 	root.add_child(launcher)
 	await process_frame
 	var menu = launcher.menu
-	_check(menu._groups.player.size() == 4 and menu._groups.opponent.size() == 4 and menu._groups.map.size() == 2
+	_check(menu._groups.player.size() == 4 and menu._groups.opponent.size() == 4 and menu._groups.map.size() == MAP_IDS.size()
 		and menu._groups.difficulty.size() == 3, "Setup does not present all choices.")
 	menu._groups.player[2].pressed.emit()
 	menu._groups.opponent[0].pressed.emit()
@@ -92,6 +93,15 @@ func _run() -> void:
 	for i in 5:
 		world.step()
 	_check(raider.carrier == 0, "Unload context action failed.")
+	for id: String in MAP_IDS.slice(2):
+		launcher.show_setup()
+		var card: Button = menu._groups.map[MAP_IDS.find(id)]
+		_check(card.get_meta("value") == id and card.custom_minimum_size.y >= 56, "Missing map touch target for " + id)
+		card.pressed.emit()
+		_check(launcher.arena.map_id == id and launcher.arena.preview_only and launcher.arena.skirmish == null,
+			"Setup preview opened the wrong scene for " + id)
+		_press(menu, "Start Match")
+		_check(launcher.arena.map_id == id and launcher.arena.skirmish != null, "Setup did not launch " + id)
 
 	if failures == 0:
 		print("Skirmish flow checks passed (setup, bridge, upgrade, context orders, victory, defeat and replay).")
