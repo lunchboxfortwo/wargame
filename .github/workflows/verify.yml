@@ -1,0 +1,42 @@
+name: Verify Wargame
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  lobby:
+    name: Lobby integration tests
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: npm test
+
+  android:
+    name: Android playtest APK
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Set up Android tools
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          JAVA_HOME="$JAVA_HOME_21_X64" sdkmanager 'build-tools;36.0.0'
+      - name: Test, export, and verify
+        run: bash tools/build_android_apk.sh
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: wargame-android-playtest
+          path: build/wargame-debug.apk
+          if-no-files-found: error
+          compression-level: 0
