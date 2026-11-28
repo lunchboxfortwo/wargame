@@ -6,6 +6,10 @@ config/icon="res://assets/wargame-icon.png"
 run/main_scene="res://game/launcher.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 
+[autoload]
+
+WargameAudio="*res://audio/sfx.gd"
+
 [display]
 window/size/viewport_width=1280
 window/size/viewport_height=720

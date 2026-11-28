@@ -1,26 +1,14 @@
-extends Node3D
+extends "battlefield.gd"
 
 signal ended(result: int)
 
 const Setup := preload("res://sim/skirmish_setup.gd")
-const World := preload("res://sim/world.gd")
-const Actor := preload("res://sim/actor.gd")
 const Catalog := preload("res://data/roster.gd")
-const View := preload("res://rendering/battle_view.gd")
-const Overlay := preload("res://rendering/battle_overlay.gd")
 const Hud := preload("res://ui/map_hud.gd")
 
 var settings := {}
 var boarding_ship := 0
 var _ended := false
-var map
-var camera
-var world: World
-var battle: View
-var overlay: Overlay
-var selected: Array = []
-var views: Dictionary:
-	get: return battle.actors
 
 var attack_mode := false
 var placement_kind := ""
@@ -28,7 +16,6 @@ var menu := ""
 var plan := {}
 var hud: Hud
 var _placement_parent := "build"
-var _drag_start := Vector2.ZERO
 var _last_tap := -1000
 var _last_tap_kind := ""
 var _last_tap_point := Vector2.ZERO
@@ -45,17 +32,7 @@ func _ready() -> void:
 	else:
 		Setup.seed(world, map.map_id, [settings.player, settings.opponent], settings.difficulty)
 		selected = [_actor_of_kind("peasant", 0, true).id]
-	battle = View.new()
-	battle.game = self
-	battle.map = map
-	add_child(battle)
-
-	var overlays := CanvasLayer.new()
-	overlays.layer = 1
-	add_child(overlays)
-	overlay = Overlay.new()
-	overlay.game = self
-	overlays.add_child(overlay)
+	_open_battlefield()
 
 	hud = Hud.new()
 	hud.layer = 2
@@ -63,10 +40,6 @@ func _ready() -> void:
 	add_child(hud)
 
 	camera.frame(Vector2(-31, -2), 31.0, true)
-	camera.tapped.connect(_tap)
-	camera.drag_started.connect(_start_drag)
-	camera.drag_updated.connect(_update_drag)
-	camera.drag_finished.connect(_finish_drag)
 	battle.sync(0.0)
 
 
@@ -88,6 +61,8 @@ func _process(delta: float) -> void:
 		_clear_context()
 		camera.set_process_unhandled_input(false)
 		camera.set_process_input(false)
+		if world.match_result != -2:
+			Audio.play("victory" if world.match_result == 0 else "defeat")
 		ended.emit(world.match_result)
 
 
@@ -241,6 +216,7 @@ func squad_order(order: String) -> void:
 	else:
 		attack_mode = false
 		world.order_units(0, selected, order.to_lower())
+		Audio.play("order")
 	hud.refresh()
 
 
@@ -283,33 +259,6 @@ func exchange(resource: String, buy: bool) -> void:
 		hud.refresh()
 
 
-func screen_center(id: int, over := false) -> Vector2:
-	var view: Dictionary = views[id]
-	var height: float = view.height + 0.28 if over else view.height * 0.46
-	return camera.unproject_position(view.root.position + Vector3.UP * height)
-
-
-func _pick_actor(screen: Vector2) -> Actor:
-	var best: Actor
-	var best_score := INF
-	for id in views:
-		var actor: Actor = world.actors.get(id)
-		if not actor or actor.carrier != 0:
-			continue
-		var info: Dictionary = views[id]
-		var origin: Vector3 = info.root.position
-		var center := screen_center(id)
-		var right: Vector2 = camera.unproject_position(origin + camera.global_basis.x * info.radius)
-		var feet: Vector2 = camera.unproject_position(origin)
-		var extent := Vector2(maxf(19.0, absf(right.x - feet.x) + 8.0),
-			maxf(22.0, absf(center.y - feet.y) + 10.0))
-		var distance := ((screen - center) / extent).length()
-		if distance <= 1.0 and distance < best_score:
-			best = actor
-			best_score = distance
-	return best
-
-
 func _near_order_target(point: Vector2, gather: bool) -> Actor:
 	var best: Actor
 	var distance := 1.5
@@ -343,6 +292,7 @@ func _tap(screen: Vector2) -> void:
 	elif attack_mode and primary and primary.is_unit():
 		var enemy := actor and actor.faction >= 0 and not world.allied(0, actor.faction)
 		world.order_units(0, selected, "attack" if enemy else "attack_move", point, actor.id if enemy else 0)
+		Audio.play("order")
 		battle.pulse(actor.position if enemy else point, true)
 		attack_mode = false
 	elif actor and actor.faction == 0:
@@ -351,23 +301,29 @@ func _tap(screen: Vector2) -> void:
 			_select([actor.id])
 		elif primary and has_worker() and actor.kind == "wheat_farm":
 			world.order_units(0, selected, "gather", actor.position, actor.id)
+			Audio.play("order")
 			battle.pulse(actor.position, false)
 		elif primary and has_worker() and (not actor.is_unit() or actor.is_naval()) and actor.hp < actor.max_hp:
 			world.order_units(0, selected, "repair", actor.position, actor.id)
+			Audio.play("order")
 		elif primary and primary.is_unit() and actor.is_wall():
 			world.order_units(0, selected, "move", actor.position)
+			Audio.play("order")
 			battle.pulse(actor.position, false)
 		else:
 			_select_tap(actor, screen)
 	elif primary and primary.is_unit():
 		if actor and actor.faction >= 0:
 			world.order_units(0, selected, "attack", actor.position, actor.id)
+			Audio.play("order")
 			battle.pulse(actor.position, true)
 		elif actor and not actor.resource.is_empty() and has_worker():
 			world.order_units(0, selected, "gather", actor.position, actor.id)
+			Audio.play("order")
 			battle.pulse(actor.position, false)
 		else:
 			world.order_units(0, selected, "move", point)
+			Audio.play("order")
 			battle.pulse(point, false)
 	elif not actor:
 		_select([])
@@ -391,7 +347,7 @@ func _select_tap(actor: Actor, screen: Vector2) -> void:
 
 
 func _start_drag(screen: Vector2) -> void:
-	_drag_start = screen
+	super._start_drag(screen)
 	if menu == "placement":
 		_preview_start = Vector2i(map.pick_ground(screen).round())
 		_preview_dragging = true
@@ -403,7 +359,7 @@ func _update_drag(screen: Vector2) -> void:
 		_preview_end = Vector2i(map.pick_ground(screen).round())
 		_update_plan()
 	else:
-		overlay.marquee = Rect2(_drag_start, screen - _drag_start).abs()
+		super._update_drag(screen)
 
 
 func _update_plan() -> void:
@@ -418,7 +374,8 @@ func _finish_drag(screen: Vector2, canceled: bool) -> void:
 			_update_drag(screen)
 		_preview_dragging = false
 		if not canceled and plan.valid:
-			world.build(0, placement_kind, _preview_start, _preview_end)
+			if world.build(0, placement_kind, _preview_start, _preview_end):
+				Audio.play("build")
 			battle.pulse(Vector2(_preview_end), false)
 			_clear_context()
 		elif canceled:
@@ -427,13 +384,4 @@ func _finish_drag(screen: Vector2, canceled: bool) -> void:
 		hud.refresh()
 		return
 
-	overlay.marquee = Rect2()
-	if canceled:
-		return
-	var ids := []
-	var rectangle := Rect2(_drag_start, screen - _drag_start).abs()
-	for id in views:
-		var actor: Actor = world.actors.get(id)
-		if actor and actor.faction == 0 and actor.is_unit() and rectangle.has_point(screen_center(id)):
-			ids.append(id)
-	_select(ids)
+	super._finish_drag(screen, canceled)

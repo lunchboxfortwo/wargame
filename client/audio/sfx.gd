@@ -1,0 +1,111 @@
+extends Node
+
+signal mute_changed(caption: String)
+
+const Prefs := preload("res://net/preferences.gd")
+const RATE := 22050
+const EFFECTS := {
+	"tap": [0.07, 780.0, 420.0, 0.16],
+	"order": [0.16, 480.0, 780.0, 0.10],
+	"build": [0.23, 270.0, 140.0, 0.53],
+	"melee": [0.18, 910.0, 250.0, 0.68],
+	"bow": [0.25, 470.0, 170.0, 0.60],
+	"bombard": [0.69, 105.0, 39.0, 0.63],
+	"longboat": [0.55, 164.0, 146.0, 0.06],
+	"tier": [0.70, 392.0, 392.0, 0.02],
+	"victory": [0.96, 523.25, 523.25, 0.02],
+	"defeat": [0.88, 329.63, 329.63, 0.03],
+}
+const MELODIES := {
+	"tier": [1.0, 1.25, 1.5, 2.0],
+	"victory": [1.0, 1.25, 1.5, 1.25, 2.0],
+	"defeat": [1.0, 0.89, 0.75, 0.67],
+}
+
+var muted := false
+var _players := {}
+var _last_played := {}
+
+
+func _ready() -> void:
+	muted = Prefs.load_values().muted
+
+
+static func _service() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null("WargameAudio") if tree else null
+
+
+static func play(effect: String) -> void:
+	var service := _service()
+	if service:
+		service._play(effect)
+
+
+static func toggle_button(button: Button) -> void:
+	var service := _service()
+	if not service:
+		return
+	button.text = "Audio Off" if service.muted else "Audio On"
+	service.mute_changed.connect(button.set_text)
+	button.pressed.connect(service._toggle)
+
+
+func _toggle() -> void:
+	muted = not muted
+	Prefs.save_muted(muted)
+	if muted:
+		for player in _players.values():
+			player.stop()
+	else:
+		_play("tap")
+	mute_changed.emit("Audio Off" if muted else "Audio On")
+
+
+func _play(effect: String) -> void:
+	if muted or DisplayServer.get_name() == "headless" or not EFFECTS.has(effect):
+		return
+	var now := Time.get_ticks_msec()
+	if now - int(_last_played.get(effect, -1000)) < 75:
+		return
+	_last_played[effect] = now
+	var player: AudioStreamPlayer = _players.get(effect)
+	if not player:
+		player = AudioStreamPlayer.new()
+		player.stream = synthesize(effect)
+		player.max_polyphony = 2
+		_players[effect] = player
+		add_child(player)
+	player.play()
+
+
+static func synthesize(effect: String) -> AudioStreamWAV:
+	var spec: Array = EFFECTS[effect]
+	var notes: Array = MELODIES.get(effect, [1.0])
+	var length := roundi(float(spec[0]) * RATE)
+	var samples := PackedByteArray()
+	samples.resize(length * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5179
+	var phase := 0.0
+	var filtered_noise := 0.0
+	for i in length:
+		var progress := float(i) / length
+		var note_position := progress * notes.size()
+		var frequency := lerpf(spec[1], spec[2], progress) * float(notes[int(note_position)])
+		phase += TAU * frequency / RATE
+		filtered_noise = lerpf(filtered_noise, rng.randf_range(-1.0, 1.0), 0.18 if effect == "bombard" else 0.56)
+		var tone := sin(phase) + 0.26 * sin(phase * 2.0) + 0.11 * sin(phase * 3.01)
+		var envelope := smoothstep(0.0, 0.027, progress) * pow(1.0 - progress, 1.3)
+		if notes.size() > 1:
+			var beat := fposmod(note_position, 1.0)
+			envelope = smoothstep(0.0, 0.05, beat) * (1.0 - smoothstep(0.58, 1.0, beat))
+		elif effect == "build":
+			envelope *= 0.24 + 0.76 * exp(-6.0 * fposmod(progress * 2.0, 1.0))
+		var sample := lerpf(tone, filtered_noise * 1.5, spec[3]) * envelope
+		samples.encode_s16(i * 2, roundi(sample * 14000.0))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = RATE
+	stream.data = samples
+	return stream

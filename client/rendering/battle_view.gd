@@ -1,5 +1,6 @@
 extends Node3D
 
+const Audio := preload("res://audio/sfx.gd")
 const Motion := preload("unit_motion.gd")
 const Actor := preload("res://sim/actor.gd")
 const Vfx := preload("vfx/combat_vfx.gd")
@@ -201,10 +202,15 @@ func _show_event(event: Dictionary) -> void:
 		"deposit":
 			if event.faction == 0:
 				game.overlay.deposit(map.ground_position(event.at) + Vector3.UP * 4.25, event.amount, event.resource)
+		"tier":
+			if event.faction == 0:
+				Audio.play("tier")
 		"launch":
 			if not actors.has(event.source):
 				return
 			var view: Dictionary = actors[event.source]
+			var effect: String = {"great_turkish_bombard": "bombard", "viking_longboat": "longboat"}.get(event.kind, "bow")
+			Audio.play(effect)
 			if not event.siege:
 				return
 			if view.has("motion"):
@@ -219,6 +225,7 @@ func _show_event(event: Dictionary) -> void:
 			var direction := Vector3(event.direction.x, 0.0, event.direction.y)
 			_vfx.impact_sparks(at + direction * 0.40, direction, event.siege)
 		"melee":
+			Audio.play("melee")
 			var view: Dictionary = actors.get(event.source, {})
 			if view.has("motion"):
 				view.motion.strike(false)

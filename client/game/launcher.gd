@@ -2,11 +2,16 @@ extends Node3D
 
 const ARCHIPELAGO := preload("res://maps/archipelago_river.tscn")
 const TWIN_CASTLES := preload("res://maps/twin_castles.tscn")
+const Online := preload("res://ui/online_lobbies.gd")
+const OnlineMatch := preload("online_match.gd")
+const Session := preload("res://net/online_session.gd")
 const Menu := preload("res://ui/skirmish_menu.gd")
 
 var settings := {"player": "teutons", "opponent": "ottomans", "map": "archipelago_river", "difficulty": 1}
 var arena
 var menu: Menu
+var online: Online
+var online_match: OnlineMatch
 
 
 func _ready() -> void:
@@ -18,6 +23,10 @@ func _ready() -> void:
 
 
 func show_setup() -> void:
+	if is_instance_valid(online):
+		remove_child(online)
+		online.queue_free()
+		online = null
 	_open_map(true)
 	menu.show_setup(settings)
 
@@ -32,11 +41,41 @@ func start_match() -> void:
 	arena.skirmish.ended.connect(menu.show_result)
 
 
-func _open_map(preview: bool) -> void:
+func show_online() -> void:
+	menu.hide_menu()
+	online = Online.new()
+	online.layer = 10
+	online.offline_requested.connect(show_setup)
+	online.match_requested.connect(_start_online)
+	add_child(online)
+
+
+func _start_online(session: Session) -> void:
+	session.reparent(self)
+	if arena.map_id != session.room.mapId:
+		_open_map(true, session.room.mapId)
+	arena._camera.set_process_input(true)
+	arena._camera.set_process_unhandled_input(true)
+	online_match = OnlineMatch.new()
+	online_match.session = session
+	online_match.map = arena
+	online_match.camera = arena._camera
+	online_match.leave_requested.connect(_leave_online)
+	arena.add_child(online_match)
+
+
+func _leave_online() -> void:
+	online_match.session.leave()
+	online_match = null
+	_open_map(true)
+	online.show_browser()
+
+
+func _open_map(preview: bool, map_id := "") -> void:
 	if is_instance_valid(arena):
 		remove_child(arena)
 		arena.queue_free()
-	var scene := TWIN_CASTLES if settings.map == "twin_castles" else ARCHIPELAGO
+	var scene := TWIN_CASTLES if (settings.map if map_id.is_empty() else map_id) == "twin_castles" else ARCHIPELAGO
 	arena = scene.instantiate()
 	arena.preview_only = preview
 	arena.match_settings = settings.duplicate()

@@ -1,5 +1,6 @@
 extends CanvasLayer
 
+const Audio := preload("res://audio/sfx.gd")
 const Catalog := preload("res://data/roster.gd")
 const Civs := preload("res://data/civilizations.gd")
 const Ring := preload("queue_ring.gd")
@@ -81,6 +82,7 @@ func _ready() -> void:
 	_idle_count = _label(badge, "0", 13, AMBER)
 	_idle_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_button(_thumb, "Select Army", game.select_army, 110.0)
+	Audio.toggle_button(_button(_thumb, "Audio On", Callable(), 104.0))
 
 	_context = _panel()
 	_context.custom_minimum_size.x = 364
@@ -326,10 +328,14 @@ func _choice(container: Container, caption: String, cost: Dictionary, action: Ca
 
 
 func _touch_height() -> float:
+	return touch_height(get_viewport(), get_window())
+
+
+static func touch_height(view: Viewport, window: Window) -> float:
 	if not OS.has_feature("android"):
 		return 56.0
-	var physical := float(maxi(1, get_window().size.y))
-	var canvas := get_viewport().get_visible_rect().size.y
+	var physical := float(maxi(1, window.size.y))
+	var canvas := view.get_visible_rect().size.y
 	return maxf(56.0, 56.0 * DisplayServer.screen_get_dpi() / 160.0 * canvas / physical)
 
 
@@ -435,7 +441,9 @@ func _button(parent: Node, caption: String, action: Callable, min_width: float, 
 	button.add_theme_stylebox_override("disabled", _style(Color("#161a22bb"), Color("#9da09860"), 5))
 	button.add_theme_stylebox_override("hover", _style(Color("#505044"), AMBER, 5))
 	button.add_theme_stylebox_override("pressed", _style(AMBER, AMBER, 5))
-	button.pressed.connect(action)
+	if action.is_valid():
+		button.pressed.connect(Audio.play.bind("tap"))
+		button.pressed.connect(action)
 	_style_button(button, active)
 	parent.add_child(button)
 	return button
