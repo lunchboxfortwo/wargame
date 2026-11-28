@@ -6,11 +6,21 @@ const Match := preload("res://game/skirmish.gd")
 const Models := preload("res://rendering/models.gd")
 const WATER := preload("res://maps/shoreline.gdshader")
 const WATER_SIZE := 190.0
+const MAX_GRADE := 0.95
+const SLOPE_SAMPLES := [
+	Vector2(0.55, 0), Vector2(-0.55, 0), Vector2(0, 0.55), Vector2(0, -0.55),
+	Vector2(0.39, 0.39), Vector2(-0.39, 0.39), Vector2(0.39, -0.39), Vector2(-0.39, -0.39),
+]
 
 var _islands: Array[Island] = []
 var _props := Props.new()
+var _blocked_slopes := {}
 var models := Models.new()
 var skirmish: Match
+var map_id := "archipelago_river"
+var map_name := "Archipelago River"
+var match_settings := {}
+var preview_only := false
 
 @onready var _camera := $DioramaCamera
 
@@ -20,7 +30,11 @@ func _ready() -> void:
 	_add_water()
 	_add_landmarks()
 	_props.add_to(self)
+	if preview_only:
+		_camera.show_overview()
+		return
 	skirmish = Match.new()
+	skirmish.settings = match_settings
 	skirmish.map = self
 	skirmish.camera = _camera
 	add_child(skirmish)
@@ -40,7 +54,19 @@ func walkable(cell: Vector2i, naval: bool, placement: bool) -> bool:
 	var height := ground_height(point)
 	if naval:
 		return height < 0.15 and (not placement or _near_shore(point))
-	return height > (0.65 if placement else 0.15)
+	if height <= (0.65 if placement else 0.15):
+		return false
+	if not _blocked_slopes.has(cell):
+		_blocked_slopes[cell] = _too_steep(point, height)
+	return not _blocked_slopes[cell]
+
+
+func _too_steep(point: Vector2, height: float) -> bool:
+	for offset: Vector2 in SLOPE_SAMPLES:
+		var neighbor := maxf(0.15, ground_height(point + offset))
+		if absf(neighbor - height) > MAX_GRADE * offset.length():
+			return true
+	return false
 
 
 func _near_shore(point: Vector2) -> bool:
@@ -109,15 +135,24 @@ func _add_lighting() -> void:
 	sun.directional_shadow_split_1 = 0.58
 	add_child(sun)
 
-func _add_terrain() -> void:
-	_islands.assign([
-		Island.new(Vector2(-33.5, -5), Vector2(25, 23), 0.12, 1.0, Vector2(0.98, 0.20)),
-		Island.new(Vector2(33, 6), Vector2(24.3, 22), 2.9, 1.18, Vector2(-0.99, -0.14), true),
+func _make_islands() -> Array[Island]:
+	return [
+		_main_island(Vector2(-33.5, -5), Vector2(25, 23), 0.12, 1.0, -12.0),
+		_main_island(Vector2(33, 6), Vector2(24.3, 22), 2.9, 1.18, 12.0),
 		Island.new(Vector2(-4, -29), Vector2(5.2, 3.5), 2.0, 0.32),
 		Island.new(Vector2(11, 30), Vector2(5.8, 4.1), 5.2, 0.39),
 		Island.new(Vector2(-55, 23), Vector2(5.5, 3.6), 3.2, 0.33),
 		Island.new(Vector2(51, -22), Vector2(4.2, 5.1), 1.2, 0.36),
-	])
+	]
+
+
+func _main_island(center: Vector2, radii: Vector2, phase: float, elevation: float, crossing_x: float) -> Island:
+	var road := Vector2(crossing_x, _ford_z(crossing_x)) - center
+	return Island.new(center, radii, phase, elevation, road.normalized(), road)
+
+
+func _add_terrain() -> void:
+	_islands = _make_islands()
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for island in _islands:
@@ -170,35 +205,24 @@ func _make_bathymetry() -> ImageTexture:
 func _add_landmarks() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 21417
-	for index in _islands.size():
-		var island := _islands[index]
-		if index < 2:
-			var west := index == 0
-			var toward_ford := 1.0 if west else -1.0
-			_add_path(island, toward_ford, rng)
-			_scatter(island, rng, toward_ford, 116, true)
-		else:
-			_scatter(island, rng, 0.0, 15, false)
-	for index in 16:
-		var x := lerpf(-9.5, 10.0, float(index) / 15.0)
-		var z := _ford_z(x)
-		var stone := Color("#bfc39a").lightened(rng.randf_range(-0.12, 0.12))
-		_props.add_shape("rock", Vector3(x, 0.07, z + rng.randf_range(-0.63, 0.63)),
-			Vector3(rng.randf_range(0.71, 1.72), rng.randf_range(0.26, 0.51),
-				rng.randf_range(0.80, 1.86)), stone, rng.randf_range(0.0, TAU))
+	for index in 2:
+		_add_path(_islands[index], -12.0 if index == 0 else 12.0, rng)
 
-func _add_path(island: Island, direction: float, rng: RandomNumberGenerator) -> void:
+
+func _add_path(island: Island, crossing_x: float, rng: RandomNumberGenerator) -> void:
 	var strip := SurfaceTool.new()
 	strip.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var previous := PackedVector3Array()
+	var crossing := Vector2(crossing_x, _ford_z(crossing_x))
+	var axis := (crossing - island.center).normalized()
+	var across := Vector2(-axis.y, axis.x)
 	for index in 128:
 		var fraction := float(index) / 127.0
-		var x := island.center.x + direction * lerpf(5.85, 24.0, fraction)
-		var z := island.center.y + direction * sin(fraction * PI * 0.86) * 5.1
+		var center := island.center.lerp(crossing, lerpf(0.20, 1.0, fraction))
 		var cross_section := PackedVector3Array()
 		for side in [-1.0, -0.5, 0.0, 0.5, 1.0]:
-			var point := Vector2(x, z + side * (0.80 + 0.12 * cos(fraction * 46.0)))
-			var height := island.ground_height(point)
+			var point: Vector2 = center + across * side * (0.90 + 0.12 * cos(fraction * 46.0))
+			var height := ground_height(point)
 			if height == -INF or height < 0.14:
 				break
 			cross_section.append(Vector3(point.x, height + 0.074, point.y))
@@ -209,8 +233,6 @@ func _add_path(island: Island, direction: float, rng: RandomNumberGenerator) -> 
 				var color := Color("#b7ab89").lightened(rng.randf_range(-0.045, 0.05))
 				var cells := [previous[lane], cross_section[lane], previous[lane + 1],
 					cross_section[lane], cross_section[lane + 1], previous[lane + 1]]
-				if direction < 0.0:
-					cells.reverse()
 				for vertex in cells:
 					strip.set_color(color)
 					strip.set_normal(Vector3.UP)
@@ -227,40 +249,3 @@ func _add_path(island: Island, direction: float, rng: RandomNumberGenerator) -> 
 	path.material_override = material
 	path.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(path)
-
-func _scatter(island: Island, rng: RandomNumberGenerator, toward_ford: float,
-		attempts: int, large: bool) -> void:
-	var spacing := 23.0 if large else 4.4
-	var occupied := PackedVector2Array()
-	for index in attempts:
-		var offset := Vector2(rng.randf_range(-spacing, spacing),
-			rng.randf_range(-spacing, spacing))
-		if large and absf(offset.x) < 8.0 and absf(offset.y) < 7.5:
-			continue
-		if large and offset.x * toward_ford > 4.0 and absf(offset.y - toward_ford * 3.0) < 3.6:
-			continue
-		if _near_prop(offset, occupied, 1.7 if large else 0.95):
-			continue
-		var point := island.center + offset
-		var height := island.ground_height(point)
-		if height < 0.22:
-			continue
-		occupied.append(offset)
-		var position := Vector3(point.x, height, point.y)
-		var size_factor := rng.randf_range(0.68, 1.28) * (1.0 if large else 0.73)
-		if height > (0.52 if large else 0.66) and rng.randf() < 0.77:
-			var tree := models.make("oak_tree" if index % 4 == 0 else "pine_tree")
-			tree.position = position
-			tree.scale *= size_factor
-			tree.rotation.y = rng.randf_range(0.0, TAU)
-			add_child(tree)
-		else:
-			var tint := Color("#8e9b8a").lightened(rng.randf_range(-0.16, 0.12))
-			_props.add_shape("rock", position + Vector3.UP * 0.12,
-				Vector3(1.5, 0.85, 1.12) * size_factor, tint, rng.randf_range(0.0, TAU))
-
-func _near_prop(point: Vector2, occupied: PackedVector2Array, spacing: float) -> bool:
-	for other in occupied:
-		if point.distance_squared_to(other) < spacing * spacing:
-			return true
-	return false

@@ -16,11 +16,13 @@ var phase: float
 var _radii: Vector2
 
 func _init(origin: Vector2, radii: Vector2, shape_phase: float, elevation: float,
-		peninsula: Vector2 = Vector2.ZERO, smooth_road := false) -> void:
+		peninsula: Vector2 = Vector2.ZERO, road_direction := Vector2.ZERO) -> void:
 	center = origin
 	_radii = radii
 	height_scale = elevation
 	phase = shape_phase
+	# Directions are evaluated in the island's elliptical coordinates.
+	var road_axis := (road_direction / radii).normalized()
 	for ring in SCALES.size():
 		var points := PackedVector3Array()
 		for step in STEPS:
@@ -35,10 +37,10 @@ func _init(origin: Vector2, radii: Vector2, shape_phase: float, elevation: float
 			var y: float = HEIGHTS[ring] * height_scale
 			if ring > 1 and ring < 8:
 				y += sin(7.0 * angle + phase) * 0.17 * height_scale
-			if smooth_road and ring >= 2 and ring <= 7:
-				var blend := smoothstep(0.88, 0.995, direction.dot(Vector2(-1.0, -0.14).normalized()))
-				var grade := 1.0 - smoothstep(0.37, 0.94, inset)
-				y = lerpf(y, lerpf(0.35, 4.82, grade) * height_scale, blend)
+			if not road_axis.is_zero_approx() and ring >= 2 and ring <= 7:
+				var blend := smoothstep(0.86, 0.98, direction.dot(road_axis))
+				var grade := clampf(inverse_lerp(1.0, 0.52, inset), 0.0, 1.0)
+				y = lerpf(y, lerpf(0.05, 4.82, grade) * height_scale, blend)
 			points.append(Vector3(point.x, y, point.y))
 		rings.append(points)
 

@@ -3,6 +3,8 @@ extends RefCounted
 const Actor := preload("actor.gd")
 const Grid := preload("grid.gd")
 const Catalog := preload("../data/roster.gd")
+const Civs := preload("../data/civilizations.gd")
+const Transport := preload("transport.gd")
 const Mining := preload("resource_mine_control.gd")
 const Combat := preload("attack_control.gd")
 const TICK_SECONDS := 0.1
@@ -16,6 +18,9 @@ var factions := {}
 var events: Array[Dictionary] = []
 var projectiles: Array[Dictionary] = []
 var grid: Grid
+var controllers: Array = []
+var match_result := -1
+var _keeps := {}
 
 var _next_id := 1
 var _next_projectile := 1
@@ -29,16 +34,121 @@ static func _flat_ground(_cell: Vector2i, naval: bool, _placement: bool) -> bool
 	return not naval
 
 
-func add_faction(id: int, starting_stock := {}) -> void:
+func add_faction(id: int, starting_stock := {}, civ_id := "") -> void:
 	var stock := {}
 	for resource in Catalog.RESOURCES:
 		stock[resource] = clampi(starting_stock.get(resource, 0), 0, 500)
-	factions[id] = {"stock": stock, "tier": 1, "allies": [id]}
+	factions[id] = {"stock": stock, "tier": 1, "allies": [id], "civ_id": civ_id,
+		"civ": Civs.config(civ_id), "upgrade_end": 0, "definitions": {}, "market_trades": {}}
+
+
+func definition(faction: int, kind: String) -> Dictionary:
+	if not factions.has(faction):
+		return {}
+	var state: Dictionary = factions[faction]
+	if state.civ.is_empty():
+		return Catalog.definition(kind)
+	var definitions: Dictionary = state.definitions
+	if not definitions.has(kind):
+		definitions[kind] = Civs.definition(kind, state.civ, state.tier)
+	return definitions[kind]
+
+
+func available(faction: int, kind: String) -> bool:
+	var spec := definition(faction, kind)
+	return not spec.is_empty() and factions[faction].tier >= spec.get("tier", 1)
+
+
+func training_options(building: Actor) -> Array:
+	var result := []
+	for kind in definition(building.faction, building.kind).get("trains", []):
+		if available(building.faction, kind):
+			result.append(kind)
+	return result
+
+
+func upgrade(faction: int) -> bool:
+	if not factions.has(faction):
+		return false
+	var state: Dictionary = factions[faction]
+	var spec: Dictionary = Civs.UPGRADES.get(state.tier, {})
+	var keep: Actor = actors.get(_keeps.get(faction, 0))
+	if not keep or keep.hp <= 0 or state.upgrade_end != 0 or spec.is_empty() or not can_pay(faction, spec.cost):
+		return false
+	_spend(faction, spec.cost)
+	state.upgrade_end = tick + spec.ticks
+	return true
+
+
+func _step_upgrades() -> void:
+	for faction in factions:
+		var state: Dictionary = factions[faction]
+		if state.upgrade_end == 0 or tick < state.upgrade_end:
+			continue
+		state.upgrade_end = 0
+		var keep: Actor = actors.get(_keeps.get(faction, 0))
+		if not keep or keep.hp <= 0:
+			continue
+		state.tier += 1
+		state.definitions.clear()
+		for actor: Actor in actors.values():
+			if actor.faction != faction or not actor.is_unit():
+				continue
+			actor.definition = definition(faction, actor.kind)
+			var hp: int = actor.definition.hp
+			actor.hp = clampi(actor.hp + hp - actor.max_hp, 0, hp)
+			actor.max_hp = hp
+		events.append({"type": "tier", "faction": faction, "tier": state.tier})
+
+
+func _check_result() -> void:
+	if _keeps.size() != 2:
+		return
+	var standing := _keeps.keys().filter(func(faction: int) -> bool: return actors.has(_keeps[faction]))
+	if standing.size() == 1:
+		match_result = standing[0]
+	elif standing.is_empty():
+		match_result = -2
+
+
+func attack_range(actor: Actor) -> float:
+	var reach: float = actor.definition.get("attack", {}).get("range", 0.0)
+	var wall := wall_at(actor.cell)
+	if actor.rampart and wall:
+		reach *= factions[actor.faction].civ.get("defender_range", 1.0)
+		if wall.definition.get("tower", false):
+			reach *= 1.15
+	return reach
+
+
+func toggle_deploy(faction: int, ids: Array) -> void:
+	for id in ids:
+		var actor: Actor = actors.get(id)
+		if not actor or actor.hp <= 0 or actor.faction != faction or not actor.definition.has("deploy_ticks"):
+			continue
+		if actor.deploy_state not in ["packed", "deployed"]:
+			continue
+		actor.deploy_state = "deploying" if actor.deploy_state == "packed" else "packing"
+		actor.deploy_end = tick + int(actor.definition.deploy_ticks)
+		actor.route.clear()
+		actor.route_revision = -1
+
+
+func board(faction: int, ship_id: int, ids: Array) -> void:
+	Transport.board(self, faction, ship_id, ids)
+
+
+func unload(faction: int, ship_id: int) -> bool:
+	return Transport.unload(self, faction, ship_id)
+
+
+func can_unload(ship: Actor) -> bool:
+	return Transport.can_unload(self, ship)
 
 
 func spawn(kind: String, faction: int, point: Vector2, facing := Vector2.DOWN) -> Actor:
-	var definition := Catalog.definition(kind)
-	if definition.is_empty() or not factions.has(faction):
+	var definition := definition(faction, kind)
+	if definition.is_empty():
 		return null
 	var actor := _new_actor(kind, faction, point, definition)
 	actor.facing = facing
@@ -49,6 +159,10 @@ func spawn(kind: String, faction: int, point: Vector2, facing := Vector2.DOWN) -
 			actor.tags.append("Fence")
 	if kind == "shipyard":
 		actor.tags.append("SeaBuilding")
+	if kind == "keep":
+		_keeps[faction] = actor.id
+	if kind in ["wheat_farm", "house", "storage", "market", "shipyard"]:
+		actor.tags.append("Economic")
 	if kind == "wheat_farm":
 		actor.resource = "Food"
 	if not actor.is_unit():
@@ -61,7 +175,8 @@ func add_source(kind: String, point: Vector2, resource: String, amount: int) -> 
 	actor.tags = ["Organic"] if kind.ends_with("tree") else []
 	actor.resource = resource
 	actor.supply = amount
-	grid.add(actor)
+	if kind != "fish_shoal":
+		grid.add(actor)
 	return actor
 
 
@@ -88,10 +203,15 @@ func advance(seconds: float) -> void:
 
 
 func step() -> void:
+	if match_result != -1:
+		return
 	tick += 1
+	_step_upgrades()
+	for controller in controllers:
+		controller.step(self)
 	for id in actors.keys():
 		var actor: Actor = actors[id]
-		if actor.hp <= 0 or actor.faction < 0:
+		if actor.hp <= 0 or actor.faction < 0 or actor.carrier != 0:
 			continue
 		if actor.is_unit():
 			_step_unit(actor)
@@ -104,14 +224,25 @@ func step() -> void:
 			Combat.tick_effects(actor)
 		if actor.hp <= 0 or actor.faction < 0 and actor.supply <= 0:
 			_remove(actor)
+	_check_result()
 
 
 func _step_unit(actor: Actor) -> void:
-	if actor.order == "gather" or actor.order == "deliver":
+	if actor.deploy_state in ["deploying", "packing"]:
+		if tick < actor.deploy_end:
+			return
+		actor.deploy_state = "deployed" if actor.deploy_state == "deploying" else "packed"
+	if not actor.passengers.is_empty() and actor.unload_at > 0 and tick >= actor.unload_at:
+		Transport.step_unload(self, actor)
+	if actor.order == "board":
+		Transport.step_board(self, actor)
+	elif actor.order == "gather" or actor.order == "deliver":
 		Mining.step(self, actor)
 	elif actor.order == "repair":
 		_repair(actor)
 	elif actor.order == "move":
+		if actor.definition.get("attackWhileMoving", false):
+			Combat.step(self, actor, true)
 		travel(actor, actor.destination)
 		if actor.position.distance_to(actor.destination) < 0.12:
 			actor.order = "idle"
@@ -121,13 +252,33 @@ func _step_unit(actor: Actor) -> void:
 
 func _repair(worker: Actor) -> void:
 	var target: Actor = actors.get(worker.target)
-	if not target or target.hp >= target.max_hp:
+	if not target or target.hp <= 0 or target.hp >= target.max_hp:
 		worker.order = "idle"
 		return
 	if worker.position.distance_to(target.position) > target.radius() + 1.2:
 		travel(worker, target.position, target.radius() + 1.1)
 		return
-	Combat.apply_effect(target, "Repairing", 10)
+	var state: Dictionary = factions[worker.faction]
+	if state.civ.is_empty():
+		Combat.apply_effect(target, "Repairing", 10)
+		return
+	if tick < target.repair_at:
+		return
+	var amount := mini(10, target.max_hp - target.hp)
+	var base_cost: Dictionary = target.definition.get("cost", {"Wood": 100})
+	var factor: float = state.civ.get("repair_price", 0.70) * amount / target.max_hp
+	var cost := {}
+	var progress := target.repair_cost.duplicate()
+	for resource in base_cost:
+		var previous: float = progress.get(resource, 0.0)
+		var next: float = previous + base_cost[resource] * factor
+		progress[resource] = next
+		cost[resource] = ceili(next - 0.000001) - ceili(previous - 0.000001)
+	if can_pay(worker.faction, cost):
+		_spend(worker.faction, cost)
+		target.repair_cost = progress
+		target.hp += amount
+		target.repair_at = tick + 10
 
 
 func _step_structure(actor: Actor) -> void:
@@ -150,13 +301,15 @@ func _step_structure(actor: Actor) -> void:
 			actor.definition["locked"] = locked
 			grid.changed_gate()
 		actor.gate_open = open
+	if actor.definition.has("attack") and not factions[actor.faction].civ.is_empty():
+		Combat.step(self, actor, true)
 	if actor.queue.is_empty():
 		return
 	var entry := actor.queue.front() as Dictionary
 	entry.remaining = maxi(0, entry.remaining - 1)
 	if entry.remaining > 0:
 		return
-	var naval: bool = Catalog.UNITS[entry.kind].tags.has("Ship")
+	var naval: bool = definition(actor.faction, entry.kind).tags.has("Ship")
 	var origin := actor.cell
 	for cell in Grid.footprint(origin, int(actor.radius()) + 1):
 		if grid.occupied.has(cell) or not grid.traversable(cell, naval):
@@ -165,13 +318,23 @@ func _step_structure(actor: Actor) -> void:
 			continue
 		actor.queue.pop_front()
 		var unit := spawn(entry.kind, actor.faction, Vector2(cell))
+		if unit.kind == "fishing_boat":
+			unit.order = "gather"
 		events.append({"type": "trained", "id": unit.id, "faction": actor.faction})
 		return
 
 
 func _remove(actor: Actor) -> void:
 	actors.erase(actor.id)
-	if not actor.is_unit():
+	if actor.carrier != 0:
+		var carrier: Actor = actors.get(actor.carrier)
+		if carrier:
+			carrier.passengers.erase(actor.id)
+	for passenger_id in actor.passengers:
+		var passenger: Actor = actors.get(passenger_id)
+		if passenger:
+			passenger.hp = 0
+	if not actor.is_unit() and actor.kind != "fish_shoal":
 		grid.remove(actor)
 		if actor.is_wall():
 			for unit: Actor in actors.values():
@@ -217,7 +380,7 @@ func population(faction: int) -> Vector3i:
 		else:
 			result.y += actor.definition.get("pop", 0)
 			for entry in actor.queue:
-				result.z += Catalog.UNITS[entry.kind].pop
+				result.z += int(definition(faction, entry.kind).pop)
 	return result
 
 
@@ -237,27 +400,42 @@ func _spend(faction: int, cost: Dictionary) -> void:
 
 func exchange(market_id: int, faction: int, resource: String, buy: bool) -> bool:
 	var market: Actor = actors.get(market_id)
-	if not market or market.kind != "market" or market.faction != faction or not Catalog.MARKET.has(resource):
+	if not market or market.hp <= 0 or market.kind != "market" or market.faction != faction or not Catalog.MARKET.has(resource):
 		return false
-	var rate: Array = Catalog.MARKET[resource]
+	var prices := market_prices(faction, resource)
 	var debit := "Gold" if buy else resource
 	var credit := resource if buy else "Gold"
-	var price: int = rate[0] if buy else 10
-	var amount: int = 10 if buy else rate[1]
+	var price: int = prices.x if buy else 10
+	var amount: int = 10 if buy else prices.y
 	if stock(faction)[credit] + amount > storage_cap(faction) or not can_pay(faction, {debit: price}):
 		return false
 	_spend(faction, {debit: price})
 	deposit(faction, credit, amount)
+	var trades: Dictionary = factions[faction].market_trades
+	var count: Vector2i = trades.get(resource, Vector2i.ZERO)
+	trades[resource] = count + (Vector2i.RIGHT if buy else Vector2i.DOWN)
 	return true
+
+
+func market_prices(faction: int, resource: String) -> Vector2i:
+	var rate: Array = Catalog.MARKET[resource]
+	var spread: float = factions[faction].civ.get("market_spread", 1.0)
+	var mid: float = (rate[0] + rate[1]) * 0.5
+	var half: float = (rate[0] - rate[1]) * 0.5 * spread
+	var count: Vector2i = factions[faction].market_trades.get(resource, Vector2i.ZERO)
+	var buy := mid + half
+	var sell := mid - half
+	return Vector2i(floori(buy * (count.x + 1)) - floori(buy * count.x),
+		ceili(sell * (count.y + 1)) - ceili(sell * count.y))
 
 
 func train(building_id: int, faction: int, kind: String) -> bool:
 	var building: Actor = actors.get(building_id)
-	if not building or building.faction != faction or building.queue.size() >= MAX_QUEUE:
+	if not building or building.hp <= 0 or building.faction != faction or building.queue.size() >= MAX_QUEUE:
 		return false
-	if not kind in building.definition.get("trains", []):
+	if not kind in training_options(building):
 		return false
-	var definition: Dictionary = Catalog.UNITS[kind]
+	var definition := definition(faction, kind)
 	var pop := population(faction)
 	if pop.x + pop.z + definition.pop > pop.y or not can_pay(faction, definition.cost):
 		return false
@@ -267,11 +445,11 @@ func train(building_id: int, faction: int, kind: String) -> bool:
 
 
 func preview(faction: int, kind: String, start: Vector2i, end: Vector2i) -> Dictionary:
-	var definition := Catalog.definition(kind)
+	var definition := definition(faction, kind)
 	var tiles: Array[Dictionary] = []
 	var total := {}
 	var affordable := true
-	if not definition.has("cost") or Catalog.UNITS.has(kind):
+	if not definition.has("cost") or definition.has("speed"):
 		return {"tiles": tiles, "cost": total, "valid": false}
 	var walls := Catalog.WALLS.has(kind)
 	var walked: Array[Vector2i] = [end]
@@ -296,10 +474,12 @@ func preview(faction: int, kind: String, start: Vector2i, end: Vector2i) -> Dict
 			# The model's corner arms point along +X and +Z.
 			facing = {Vector2i(1, 1): Vector2.DOWN, Vector2i(1, -1): Vector2.RIGHT,
 				Vector2i(-1, -1): Vector2.UP, Vector2i(-1, 1): Vector2.LEFT}.get(corner, facing)
-		var spec := Catalog.definition(piece)
+		var spec := definition(faction, piece)
 		for resource in spec.cost:
 			total[resource] = total.get(resource, 0) + spec.cost[resource]
-		var reason := _placement_reason(faction, cell, spec, walls, piece == "shipyard", reserved)
+		var reason := "Requires Castle Tier %d" % spec.get("tier", 1)
+		if available(faction, piece):
+			reason = _placement_reason(faction, cell, spec, walls, piece == "shipyard", reserved)
 		if reason.is_empty() and count + index >= spec.get("limit", 999):
 			reason = "Building limit reached"
 		if reason.is_empty() and not can_pay(faction, total):
@@ -351,7 +531,7 @@ func build(faction: int, kind: String, start: Vector2i, end: Vector2i) -> bool:
 
 func _unit_at(cell: Vector2i) -> bool:
 	for actor in actors.values():
-		if actor.is_unit() and actor.hp > 0 and actor.cell == cell:
+		if actor.is_unit() and actor.hp > 0 and actor.carrier == 0 and actor.cell == cell:
 			return true
 	return false
 
@@ -377,7 +557,7 @@ func order_units(faction: int, ids: Array, order: String, point := Vector2.ZERO,
 	var units: Array[Actor] = []
 	for id in ids:
 		var actor: Actor = actors.get(id)
-		if actor and actor.faction == faction and actor.is_unit():
+		if actor and actor.hp > 0 and actor.carrier == 0 and actor.faction == faction and actor.is_unit():
 			units.append(actor)
 	var width := ceili(sqrt(float(units.size())))
 	for index in units.size():
@@ -396,12 +576,12 @@ func order_units(faction: int, ids: Array, order: String, point := Vector2.ZERO,
 		if order == "attack" and target and target.faction >= 0 and not allied(faction, target.faction):
 			actor.target = target_id
 		if order == "repair":
-			if actor.kind == "peasant" and target and allied(faction, target.faction):
+			if actor.kind == "peasant" and target and (not target.is_unit() or target.is_naval()) and allied(faction, target.faction):
 				actor.target = target_id
 			else:
 				actor.order = "idle"
-		if order == "gather" and actor.kind == "peasant":
-			if target and target.resource != "" and (target.faction < 0 or allied(faction, target.faction)):
+		if order == "gather" and actor.kind in ["peasant", "fishing_boat"]:
+			if target and can_gather(actor, target):
 				actor.source = target_id
 				actor.order = "deliver" if actor.carry > 0 and actor.resource != target.resource else "gather"
 			else:
@@ -410,13 +590,19 @@ func order_units(faction: int, ids: Array, order: String, point := Vector2.ZERO,
 			actor.order = "idle"
 
 
-func nearest_source(actor: Actor) -> Actor:
+func can_gather(actor: Actor, source: Actor) -> bool:
+	return not source.resource.is_empty() and not source.is_unit() \
+		and (source.kind == "fish_shoal") == actor.is_naval() \
+		and (source.faction < 0 or allied(actor.faction, source.faction))
+
+
+func nearest_source(actor: Actor, desired := "") -> Actor:
 	var best: Actor
 	var distance := INF
 	for source in actors.values():
-		if source.resource.is_empty() or source.is_unit() or source.supply <= 0:
+		if not can_gather(actor, source) or source.supply <= 0 and source.kind != "wheat_farm":
 			continue
-		if source.faction >= 0 and not allied(actor.faction, source.faction):
+		if not desired.is_empty() and source.resource != desired:
 			continue
 		if actor.carry > 0 and source.resource != actor.resource:
 			continue
@@ -431,7 +617,9 @@ func nearest_storage(actor: Actor) -> Actor:
 	var best: Actor
 	var distance := INF
 	for storehouse in actors.values():
-		if storehouse.faction != actor.faction or not storehouse.definition.get("drop_off", false):
+		if storehouse.faction != actor.faction or storehouse.hp <= 0:
+			continue
+		if actor.is_naval() and storehouse.kind != "shipyard" or not actor.is_naval() and not storehouse.definition.get("drop_off", false):
 			continue
 		var candidate: float = actor.position.distance_squared_to(storehouse.position)
 		if candidate < distance:
@@ -444,7 +632,7 @@ func nearest_enemy(actor: Actor, reach: float) -> Actor:
 	var best: Actor
 	var distance := INF
 	for other in actors.values():
-		if other.faction < 0 or other.hp <= 0 or allied(actor.faction, other.faction):
+		if other.faction < 0 or other.hp <= 0 or other.carrier != 0 or allied(actor.faction, other.faction):
 			continue
 		var candidate: float = actor.position.distance_to(other.position) - other.radius()
 		if candidate <= reach and candidate < distance:
@@ -454,6 +642,8 @@ func nearest_enemy(actor: Actor, reach: float) -> Actor:
 
 
 func travel(actor: Actor, destination: Vector2, reach := 0.0) -> void:
+	if not actor.is_unit() or actor.deploy_state != "packed" or actor.unload_at > 0:
+		return
 	var goal := Vector2i(destination.round())
 	if actor.route_revision != grid.revision or actor.route_goal != goal or actor.route.is_empty() and tick >= actor.route_retry:
 		actor.route = grid.path(actor, destination, reach)
@@ -462,7 +652,7 @@ func travel(actor: Actor, destination: Vector2, reach := 0.0) -> void:
 		actor.route_retry = tick + 8
 	if actor.route.is_empty():
 		return
-	var speed: float = actor.definition.speed * (0.5 if actor.effects.has("Stun") else 1.0)
+	var speed: float = actor.definition.speed * (0.5 if (actor.effects.has("Stun") or actor.effects.has("Slow")) else 1.0)
 	var remaining := speed * TICK_SECONDS
 	while remaining > 0.0001 and not actor.route.is_empty():
 		var waypoint := actor.route[0]
@@ -490,8 +680,14 @@ func idle_workers(faction: int) -> Array:
 func strike(source: Actor, target: Actor, attack: Dictionary) -> void:
 	var speed: float = attack.get("projectile", 0.0)
 	if speed == 0.0:
-		_hit(source.faction, target, attack)
-		events.append({"type": "melee", "source": source.id, "at": target.position, "direction": source.facing})
+		_hit(source.faction, source.kind, target, attack)
+		var cleave: float = attack.get("splash", 0.0)
+		if cleave > 0.0:
+			for other: Actor in actors.values():
+				if other != target and other.position.distance_to(target.position) <= cleave + other.radius():
+					_hit(source.faction, source.kind, other, attack)
+		events.append({"type": "melee", "source": source.id, "kind": source.kind,
+			"at": target.position, "direction": source.facing})
 		return
 	var shot: Dictionary
 	for candidate in projectiles:
@@ -503,10 +699,10 @@ func strike(source: Actor, target: Actor, attack: Dictionary) -> void:
 		projectiles.append(shot)
 	var duration := maxi(2, ceili(source.position.distance_to(target.position) / speed / TICK_SECONDS))
 	shot.merge({"id": _next_projectile, "active": true, "source": source.id, "target": target.id,
-		"faction": source.faction, "attack": attack, "start": source.position, "end": target.position,
+		"faction": source.faction, "kind": source.kind, "attack": attack, "start": source.position, "end": target.position,
 		"elapsed": 0, "duration": duration}, true)
 	_next_projectile += 1
-	events.append({"type": "launch", "source": source.id, "siege": attack.has("arc")})
+	events.append({"type": "launch", "source": source.id, "kind": source.kind, "siege": attack.has("arc")})
 
 
 func _step_projectiles() -> void:
@@ -523,18 +719,29 @@ func _step_projectiles() -> void:
 		if splash > 0.0:
 			for other in actors.values():
 				if other.position.distance_to(shot.end) <= splash + other.radius():
-					_hit(shot.faction, other, shot.attack)
+					_hit(shot.faction, shot.kind, other, shot.attack)
 		elif target:
-			_hit(shot.faction, target, shot.attack)
+			_hit(shot.faction, shot.kind, target, shot.attack)
 		events.append({"type": "impact", "at": shot.end, "siege": splash > 0.0,
 			"direction": (shot.start - shot.end).normalized()})
 		shot.active = false
 
 
-func _hit(faction: int, target: Actor, attack: Dictionary) -> void:
-	if target.hp <= 0 or target.faction < 0 or allied(faction, target.faction):
+func _hit(faction: int, source_kind: String, target: Actor, attack: Dictionary) -> void:
+	if target.hp <= 0 or target.carrier != 0 or target.faction < 0 or allied(faction, target.faction):
 		return
 	var damage := Combat.damage(attack, target.tags, target.rampart)
+	var damage_type: String = attack.get("damage_type", "arrow" if attack.has("projectile") else "melee")
+	damage = roundi(damage * target.definition.get("resistance", {}).get(damage_type, 1.0))
 	target.hp = maxi(0, target.hp - damage)
 	if attack.has("effect") and damage > 0:
 		Combat.apply_effect(target, attack.effect, 50)
+	if target.hp > 0:
+		return
+	var plunder: Dictionary = factions[faction].civ.get("plunder", {})
+	var tags: Array = definition(faction, source_kind).get("tags", [])
+	if plunder.is_empty() or not (source_kind == "viking_longboat" or "LightWarrior" in tags or "HeavyWarrior" in tags):
+		return
+	if target.kind in plunder.kinds or target.tags.any(func(tag: String) -> bool: return tag in plunder.tags):
+		for resource in plunder.loot:
+			deposit(faction, resource, plunder.loot[resource])

@@ -29,7 +29,15 @@ var carry := 0
 var work_ticks := 0
 
 var attack_state := "idle"
-var cooldown := 0
+var cooldown := 0.0
+var gather_progress := 0.0
+var repair_at := 0
+var repair_cost := {}
+var deploy_state := "packed"
+var deploy_end := 0
+var carrier := 0
+var passengers: Array[int] = []
+var unload_at := 0
 var effects := {}
 var queue: Array[Dictionary] = []
 

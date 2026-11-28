@@ -3,7 +3,7 @@ config_version=5
 [application]
 config/name="Wargame"
 config/icon="res://assets/wargame-icon.png"
-run/main_scene="res://maps/archipelago_river.tscn"
+run/main_scene="res://game/launcher.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 
 [display]

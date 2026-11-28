@@ -16,15 +16,16 @@ static func step(world, worker: Actor) -> void:
 		if not source:
 			worker.order = "deliver" if worker.carry else "idle"
 			return
-	if worker.position.distance_to(source.position) > source.radius() + 0.75:
-		world.travel(worker, source.position, source.radius() + 0.65)
+	var reach := source.radius() + (1.12 if source.kind == "wheat_farm" else 0.75)
+	if worker.position.distance_to(source.position) > reach:
+		world.travel(worker, source.position, reach - 0.05)
 		return
 	if source.supply <= 0:
 		return
-	worker.work_ticks += 1
-	if worker.work_ticks < 5:
+	worker.gather_progress += float(worker.definition.get("gather_rate", 1.0))
+	if worker.gather_progress < 5.0:
 		return
-	worker.work_ticks = 0
+	worker.gather_progress -= 5.0
 	var amount := mini(2, mini(source.supply, LOAD - worker.carry))
 	worker.resource = source.resource
 	worker.carry += amount

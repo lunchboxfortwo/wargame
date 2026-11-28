@@ -1,5 +1,8 @@
 extends Node3D
 
+signal ended(result: int)
+
+const Setup := preload("res://sim/skirmish_setup.gd")
 const World := preload("res://sim/world.gd")
 const Actor := preload("res://sim/actor.gd")
 const Catalog := preload("res://data/roster.gd")
@@ -7,6 +10,9 @@ const View := preload("res://rendering/battle_view.gd")
 const Overlay := preload("res://rendering/battle_overlay.gd")
 const Hud := preload("res://ui/map_hud.gd")
 
+var settings := {}
+var boarding_ship := 0
+var _ended := false
 var map
 var camera
 var world: World
@@ -16,7 +22,6 @@ var selected: Array = []
 var views: Dictionary:
 	get: return battle.actors
 
-var box_mode := false
 var attack_mode := false
 var placement_kind := ""
 var menu := ""
@@ -35,7 +40,11 @@ var _preview_dragging := false
 
 func _ready() -> void:
 	world = World.new(map.walkable)
-	_seed_match()
+	if settings.is_empty():
+		_seed_match()
+	else:
+		Setup.seed(world, map.map_id, [settings.player, settings.opponent], settings.difficulty)
+		selected = [_actor_of_kind("peasant", 0, true).id]
 	battle = View.new()
 	battle.game = self
 	battle.map = map
@@ -62,9 +71,11 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if _ended:
+		return
 	world.advance(minf(delta, 0.25))
 	for id in selected.duplicate():
-		if not world.actors.has(id):
+		if not world.actors.has(id) or world.actors[id].carrier != 0:
 			selected.erase(id)
 	if menu != "" and not has_worker():
 		_clear_context()
@@ -72,6 +83,12 @@ func _process(delta: float) -> void:
 		_update_plan()
 	battle.sync(delta)
 	hud.refresh()
+	if world.match_result != -1:
+		_ended = true
+		_clear_context()
+		camera.set_process_unhandled_input(false)
+		camera.set_process_input(false)
+		ended.emit(world.match_result)
 
 
 func _seed_match() -> void:
@@ -83,7 +100,7 @@ func _seed_match() -> void:
 		["barracks", 0, -27, -6], ["storage", 0, -41, 2], ["wheat_farm", 0, -36, 1],
 		["shooting_range", 0, -31, -11],
 		["keep", 1, 33, 6], ["house", 1, 38, 3], ["barracks", 1, 37, 11],
-		["wheat_farm", 1, 30, 11], ["siege_workshop", 1, 27, 15],
+		["wheat_farm", 1, 30, 11], ["siege_workshop", 1, 30, 15],
 	]:
 		world.spawn(entry[0], entry[1], Vector2(entry[2], entry[3]))
 
@@ -121,6 +138,8 @@ func _seed_match() -> void:
 		var faction: int = entry[1]
 		world.spawn(entry[0], faction, Vector2(entry[2], entry[3]), Vector2.RIGHT if faction == 0 else Vector2.LEFT)
 
+	Setup.add_resource_clusters(world, Vector2(-34, -5), 1)
+	Setup.add_resource_clusters(world, Vector2(33, 6), -1)
 	var fishing := _actor_of_kind("fishing_boat", 0)
 	world.order_units(0, [fishing.id], "move", Vector2(-4, 17))
 	selected = [_actor_of_kind("peasant", 0, true).id]
@@ -152,11 +171,8 @@ func has_worker() -> bool:
 	return false
 
 
-func toggle_box() -> void:
-	var enable := not box_mode
-	_clear_context()
-	box_mode = enable
-	camera.gesture_mode = enable
+func toggle_pan() -> void:
+	camera.pan_mode = not camera.pan_mode
 	hud.refresh()
 
 
@@ -175,7 +191,7 @@ func select_army() -> void:
 	var ids := []
 	for id in world.actors:
 		var actor: Actor = world.actors[id]
-		if actor.faction == 0 and actor.is_unit() and actor.definition.has("attack") and actor.kind != "peasant":
+		if actor.faction == 0 and actor.is_unit() and actor.definition.has("attack") and actor.kind != "peasant" and actor.carrier == 0:
 			ids.append(id)
 	_select(ids)
 
@@ -197,7 +213,7 @@ func arm_placement(kind: String) -> void:
 	_placement_parent = menu
 	menu = "placement"
 	placement_kind = kind
-	camera.gesture_mode = true
+	camera.placement_mode = true
 	hud.refresh()
 
 
@@ -207,24 +223,50 @@ func back() -> void:
 
 
 func _clear_context() -> void:
-	box_mode = false
+	boarding_ship = 0
 	attack_mode = false
 	menu = ""
 	placement_kind = ""
 	_preview_dragging = false
-	camera.gesture_mode = false
+	camera.placement_mode = false
 	plan = {}
 	battle.show_plan(plan)
 	overlay.marquee = Rect2()
 
 
 func squad_order(order: String) -> void:
+	boarding_ship = 0
 	if order == "Attack-Move":
 		attack_mode = not attack_mode
 	else:
 		attack_mode = false
 		world.order_units(0, selected, order.to_lower())
 	hud.refresh()
+
+
+func upgrade() -> void:
+	world.upgrade(0)
+	hud.refresh()
+
+
+func toggle_deploy() -> void:
+	world.toggle_deploy(0, selected)
+	hud.refresh()
+
+
+func arm_boarding() -> void:
+	var actor := primary_actor()
+	if actor and actor.definition.has("capacity"):
+		boarding_ship = 0 if boarding_ship == actor.id else actor.id
+		attack_mode = false
+		hud.refresh()
+
+
+func unload() -> void:
+	var actor := primary_actor()
+	if actor:
+		world.unload(0, actor.id)
+		hud.refresh()
 
 
 func train(kind: String) -> void:
@@ -252,7 +294,7 @@ func _pick_actor(screen: Vector2) -> Actor:
 	var best_score := INF
 	for id in views:
 		var actor: Actor = world.actors.get(id)
-		if not actor:
+		if not actor or actor.carrier != 0:
 			continue
 		var info: Dictionary = views[id]
 		var origin: Vector3 = info.root.position
@@ -268,20 +310,49 @@ func _pick_actor(screen: Vector2) -> Actor:
 	return best
 
 
+func _near_order_target(point: Vector2, gather: bool) -> Actor:
+	var best: Actor
+	var distance := 1.5
+	var viewport := get_viewport().get_visible_rect()
+	for id in views:
+		var candidate: Actor = world.actors.get(id)
+		if not candidate or candidate.hp <= 0 or candidate.carrier != 0:
+			continue
+		var enemy := candidate.faction >= 0 and not world.allied(0, candidate.faction)
+		var source := gather and not candidate.resource.is_empty() and not enemy
+		if not enemy and not source:
+			continue
+		var separation := point.distance_to(candidate.position) - candidate.radius()
+		if separation <= distance and viewport.has_point(screen_center(candidate.id)):
+			best = candidate
+			distance = separation
+	return best
+
+
 func _tap(screen: Vector2) -> void:
 	var actor := _pick_actor(screen)
 	var point: Vector2 = map.pick_ground(screen)
 	var primary := primary_actor()
-	if attack_mode and primary and primary.is_unit():
+	if not actor and primary and primary.is_unit() and boarding_ship == 0:
+		actor = _near_order_target(point, not attack_mode and has_worker())
+	if boarding_ship != 0:
+		if actor and actor.faction == 0 and actor.is_unit() and not actor.is_naval():
+			world.board(0, boarding_ship, [actor.id])
+		else:
+			boarding_ship = 0
+	elif attack_mode and primary and primary.is_unit():
 		var enemy := actor and actor.faction >= 0 and not world.allied(0, actor.faction)
 		world.order_units(0, selected, "attack" if enemy else "attack_move", point, actor.id if enemy else 0)
 		battle.pulse(actor.position if enemy else point, true)
 		attack_mode = false
 	elif actor and actor.faction == 0:
-		if primary and has_worker() and actor.kind == "wheat_farm":
+		if primary and primary.is_unit() and not primary.is_naval() and actor.definition.has("capacity"):
+			world.board(0, actor.id, selected)
+			_select([actor.id])
+		elif primary and has_worker() and actor.kind == "wheat_farm":
 			world.order_units(0, selected, "gather", actor.position, actor.id)
 			battle.pulse(actor.position, false)
-		elif primary and has_worker() and not actor.is_unit() and actor.hp < actor.max_hp:
+		elif primary and has_worker() and (not actor.is_unit() or actor.is_naval()) and actor.hp < actor.max_hp:
 			world.order_units(0, selected, "repair", actor.position, actor.id)
 		elif primary and primary.is_unit() and actor.is_wall():
 			world.order_units(0, selected, "move", actor.position)
@@ -328,11 +399,11 @@ func _start_drag(screen: Vector2) -> void:
 
 
 func _update_drag(screen: Vector2) -> void:
-	if box_mode:
-		overlay.marquee = Rect2(_drag_start, screen - _drag_start).abs()
-	elif _preview_dragging:
+	if _preview_dragging:
 		_preview_end = Vector2i(map.pick_ground(screen).round())
 		_update_plan()
+	else:
+		overlay.marquee = Rect2(_drag_start, screen - _drag_start).abs()
 
 
 func _update_plan() -> void:
@@ -342,23 +413,9 @@ func _update_plan() -> void:
 
 
 func _finish_drag(screen: Vector2, canceled: bool) -> void:
-	if box_mode:
-		var ids := []
-		if canceled:
-			toggle_box()
-			return
-		if screen.distance_to(_drag_start) < 9.0:
-			toggle_box()
-			_tap(screen)
-			return
-		var rectangle := Rect2(_drag_start, screen - _drag_start).abs()
-		for id in views:
-			var actor: Actor = world.actors[id]
-			if actor.faction == 0 and actor.is_unit() and rectangle.has_point(screen_center(id)):
-				ids.append(id)
-		_select(ids)
-	elif _preview_dragging:
-		_update_drag(screen)
+	if _preview_dragging:
+		if not canceled:
+			_update_drag(screen)
 		_preview_dragging = false
 		if not canceled and plan.valid:
 			world.build(0, placement_kind, _preview_start, _preview_end)
@@ -368,3 +425,15 @@ func _finish_drag(screen: Vector2, canceled: bool) -> void:
 			plan.clear()
 			battle.show_plan(plan)
 		hud.refresh()
+		return
+
+	overlay.marquee = Rect2()
+	if canceled:
+		return
+	var ids := []
+	var rectangle := Rect2(_drag_start, screen - _drag_start).abs()
+	for id in views:
+		var actor: Actor = world.actors.get(id)
+		if actor and actor.faction == 0 and actor.is_unit() and rectangle.has_point(screen_center(id)):
+			ids.append(id)
+	_select(ids)

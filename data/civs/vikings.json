@@ -1,0 +1,32 @@
+{
+  "civ_id": "vikings",
+  "name": "Vikings",
+  "keep": "viking_keep",
+  "description": "Fast ships and coastal raiders",
+  "modifiers": [
+    {"kinds": ["shipyard"], "stat": "cost.Wood", "factor": 0.75},
+    {"tags": ["Ship"], "stat": "ticks", "factor": 0.8},
+    {"producers": ["barracks"], "stat": "speed", "factor": 1.1},
+    {"tags": ["Ship"], "stat": "unboard_ticks", "factor": 0.5},
+    {"kinds": ["stone_wall_segment", "stone_wall_corner", "stone_wall_gate"], "stat": "hp", "factor": 0.8}
+  ],
+  "plunder": {"kinds": ["wheat_farm", "house"], "tags": ["Worker", "Ship"], "loot": {"Gold": 5, "Food": 5}},
+  "disabled_units": ["heavy_knight", "catapult", "bombard"],
+  "disabled_buildings": ["stone_wall_tower"],
+  "unique_units": {
+    "viking_longboat": {
+      "name": "Viking Longboat", "producer": "shipyard", "tier": 2,
+      "hp": 460, "speed": 4.2, "pop": 2, "cost": {"Wood": 35, "Gold": 15}, "ticks": 140,
+      "tags": ["Naval", "Ship", "Unique"], "capacity": 6, "unboard_ticks": 10,
+      "attackWhileMoving": true,
+      "attack": {"base": 10, "range": 8.5, "cooldown": 9, "projectile": 17, "bonus": {"Ship": 10, "Worker": 12}}
+    },
+    "huskarl": {
+      "name": "Huskarl", "producer": "barracks", "tier": 2,
+      "hp": 260, "speed": 3.8, "pop": 1, "cost": {"Food": 15, "Metal": 10, "Gold": 10}, "ticks": 90,
+      "tags": ["HeavyWarrior", "Organic", "Unique"], "resistance": {"arrow": 0.65, "tower": 0.65},
+      "attack": {"base": 26, "range": 1.4, "cooldown": 11,
+        "bonus": {"LightShooter": 10, "HeavyShooter": 10, "Fence": 10, "Economic": 10}}
+    }
+  }
+}

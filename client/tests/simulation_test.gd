@@ -9,6 +9,8 @@ var _failures := 0
 
 func _initialize() -> void:
 	_economy()
+	_resource_orders()
+	_move_and_attack()
 	_walls()
 	_gates()
 	_destroyed_rampart()
@@ -67,6 +69,30 @@ func _economy() -> void:
 		"Market buy did not apply the posted rate.")
 	_check(world.exchange(market.id, 0, "Wood", false) and world.stock(0).Wood == 490 and world.stock(0).Gold == 91,
 		"Market sell did not apply the posted rate.")
+
+
+func _resource_orders() -> void:
+	for entry in [["metal_ore", "Metal"], ["gold_ore", "Gold"], ["wheat_farm", "Food"]]:
+		var world := _world()
+		world.spawn("keep", 0, Vector2.ZERO)
+		var worker := world.spawn("peasant", 0, Vector2(4, 0))
+		var source := world.spawn("wheat_farm", 0, Vector2(7, 0)) if entry[0] == "wheat_farm" else (
+			world.add_source(entry[0], Vector2(7, 0), entry[1], 50))
+		var before: int = world.stock(0)[entry[1]]
+		world.order_units(0, [worker.id], "gather", source.position, source.id)
+		_ticks(world, 180)
+		_check(world.stock(0)[entry[1]] > before, "%s did not return resources to the Keep." % entry[0])
+
+
+func _move_and_attack() -> void:
+	var world := _world()
+	var attacker := world.spawn("spearman", 0, Vector2.ZERO)
+	var enemy := world.spawn("spearman", 1, Vector2(10, 0))
+	enemy.order = "hold"
+	world.order_units(0, [attacker.id], "attack", enemy.position, enemy.id)
+	_ticks(world, 40)
+	_check(attacker.position.x > 5.0 and enemy.hp < enemy.max_hp,
+		"Attack order did not move the selected unit into range and deal damage.")
 
 
 func _walls() -> void:

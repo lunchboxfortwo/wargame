@@ -1,6 +1,7 @@
 extends CanvasLayer
 
 const Catalog := preload("res://data/roster.gd")
+const Civs := preload("res://data/civilizations.gd")
 const Ring := preload("queue_ring.gd")
 const TITLE_FONT := preload("res://assets/fonts/PlayfairDisplay.ttf")
 const UI_FONT := preload("res://assets/fonts/DMSans.ttf")
@@ -16,13 +17,17 @@ var _top: PanelContainer
 var _thumb: HBoxContainer
 var _context: PanelContainer
 var _body: VBoxContainer
-var _box_button: Button
+var _pan_button: Button
 var _idle_button: Button
 var _idle_count: Label
 var _attack_button: Button
 var _numbers := {}
 var _pop: Label
 var _tier: Label
+var _upgrade: Button
+var _deploy: Button
+var _unload: Button
+var _market_buys := {}
 var _title: Label
 var _detail: Label
 var _ring: Ring
@@ -37,7 +42,7 @@ func _ready() -> void:
 	_top = _panel()
 	var stats := _row(_top, 16)
 	var map_identity := _column(stats, 0)
-	_label(map_identity, "Archipelago River", 25, INK, TITLE_FONT)
+	_label(map_identity, game.map.map_name, 25, INK, TITLE_FONT)
 	_label(map_identity, "WARGAME", 12, AMBER)
 	_divider(stats)
 	for i in Catalog.RESOURCES.size():
@@ -54,11 +59,14 @@ func _ready() -> void:
 	var tier := _column(stats)
 	_label(tier, "CASTLE TIER", 12, AMBER)
 	_tier = _label(tier, "I", 23, INK, TITLE_FONT)
+	_upgrade = _button(stats, "Upgrade", game.upgrade, 164.0)
+	_upgrade.add_theme_font_size_override("font_size", 14)
+	_upgrade.visible = not game.settings.is_empty()
 
 	_thumb = HBoxContainer.new()
 	_thumb.add_theme_constant_override("separation", 6)
 	add_child(_thumb)
-	_box_button = _button(_thumb, "Box Select", game.toggle_box, 104.0)
+	_pan_button = _button(_thumb, "Pan", game.toggle_pan, 64.0)
 	_idle_button = _button(_thumb, "Idle Worker", game.select_idle, 128.0)
 	_idle_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	var badge := PanelContainer.new()
@@ -86,8 +94,17 @@ func refresh() -> void:
 		_numbers[resource].text = str(world.stock(0)[resource])
 	var counts: Vector3i = world.population(0)
 	_pop.text = "%d/%d" % [counts.x, counts.y]
-	_tier.text = ["I", "II", "III"][clampi(world.factions[0].tier - 1, 0, 2)]
-	_style_button(_box_button, game.box_mode)
+	var state: Dictionary = world.factions[0]
+	_tier.text = ["I", "II", "III"][clampi(state.tier - 1, 0, 2)]
+	var upgrade: Dictionary = Civs.UPGRADES.get(state.tier, {})
+	_upgrade.visible = not game.settings.is_empty() and not upgrade.is_empty()
+	if not upgrade.is_empty():
+		var remaining := maxi(0, state.upgrade_end - world.tick)
+		_upgrade.disabled = remaining > 0 or not world.can_pay(0, upgrade.cost)
+		_upgrade.text = "Upgrading · %ds" % ceili(remaining * 0.1) if remaining > 0 else (
+			"Upgrade to %s
+%s" % ["II" if state.tier == 1 else "III", _cost(upgrade.cost)])
+	_style_button(_pan_button, game.camera.pan_mode)
 	if _attack_button:
 		_style_button(_attack_button, game.attack_mode)
 	var idle: int = world.idle_workers(0).size()
@@ -97,8 +114,8 @@ func refresh() -> void:
 	var selected = game.primary_actor()
 	var screen: String = game.menu
 	var details: String = selected.kind if selected else ""
-	var key := "%s/%s/%s/%s/%s/%s" % [
-		screen, details, _build_tab, _wall_material, game.placement_kind, game.has_worker()]
+	var key := "%s/%s/%s/%s/%s/%s/%d" % [
+		screen, details, _build_tab, _wall_material, game.placement_kind, game.has_worker(), state.tier]
 	if key != _layout_key:
 		_layout_key = key
 		_rebuild(screen, selected)
@@ -115,16 +132,41 @@ func refresh() -> void:
 		if selected:
 			var count: int = game.selected.size()
 			var same: bool = game.selection_is_same_kind()
-			_title.text = Catalog.caption(selected.kind) if count == 1 else (
-				"%d × %s" % [count, Catalog.caption(selected.kind)] if same else "%d units selected" % count
+			var title := _caption(selected.kind)
+			_title.text = title if count == 1 else (
+				"%d × %s" % [count, title] if same else "%d units selected" % count
 			)
 			if _ring:
 				_update_queue(selected)
+			elif _deploy and game.selection_is_same_kind():
+				var transition: bool = selected.deploy_state in ["deploying", "packing"]
+				var remains := maxi(0, selected.deploy_end - world.tick)
+				_deploy.disabled = transition
+				_deploy.text = "Pack" if selected.deploy_state == "deployed" else "Deploy"
+				_detail.text = "%s · %.1fs" % [selected.deploy_state.capitalize(), remains * 0.1] if transition else selected.deploy_state.capitalize()
+			elif _unload:
+				var cargo := 0
+				for id in selected.passengers:
+					if world.actors.has(id):
+						cargo += int(world.actors[id].definition.pop)
+				_unload.disabled = not world.can_unload(selected)
+				var cargo_label := "%d / %d cargo" % [cargo, selected.definition.capacity]
+				if game.boarding_ship != 0:
+					_detail.text = "Tap friendly troops to board at the shore"
+				elif selected.unload_at > 0:
+					_detail.text = cargo_label + " · Unloading"
+				elif cargo > 0 and _unload.disabled:
+					_detail.text = cargo_label + " · Move closer to an open shore"
+				else:
+					_detail.text = cargo_label + " · Board and unload by the shore"
 			elif selected.is_unit():
 				_detail.text = ("Tap ground to move · Tap an enemy to attack" if selected.kind != "peasant"
 					else "Tap a resource to gather · Tap ground to move")
 			elif selected.kind == "market":
 				_detail.text = "Exchange bundles of 10 resources"
+				for resource in _market_buys:
+					var prices: Vector2i = world.market_prices(0, resource)
+					_market_buys[resource].text = "Buy %s\n%d Gold" % [resource, prices.x]
 		else:
 			_title.text = "No selection"
 			_detail.text = "Tap a unit or a building to give orders"
@@ -137,6 +179,9 @@ func _rebuild(screen: String, selected) -> void:
 		_body.queue_free()
 	_ring = null
 	_attack_button = null
+	_deploy = null
+	_unload = null
+	_market_buys.clear()
 	_body = _column(_context, 7)
 	var header := _row(_body, 10)
 	var heading := _column(header, 0)
@@ -163,7 +208,7 @@ func _rebuild(screen: String, selected) -> void:
 			for part in ["segment", "corner", "gate", "tower", "stairs"]:
 				var kind := "%s_wall_%s" % [_wall_material, part]
 				var name: String = "Wall" if part == "segment" else part.capitalize()
-				_choice(grid, name, Catalog.WALLS[kind].cost, game.arm_placement.bind(kind))
+				_build_choice(grid, kind, name)
 		"placement":
 			pass
 		_:
@@ -179,6 +224,12 @@ func _selection_actions(actor) -> void:
 		_attack_button = _button(orders, "Attack-Move", game.squad_order.bind("Attack-Move"), 116.0, game.attack_mode)
 		for caption in ["Hold", "Stop"]:
 			_button(orders, caption, game.squad_order.bind(caption), 75.0)
+		if actor.definition.has("deploy_ticks"):
+			_deploy = _button(orders, "Deploy", game.toggle_deploy, 75.0)
+		if actor.definition.has("capacity"):
+			var cargo := _row(_body)
+			_button(cargo, "Board", game.arm_boarding, 88.0)
+			_unload = _button(cargo, "Unload", game.unload, 88.0)
 		if game.has_worker():
 			var builders := _row(_body, 5)
 			_button(builders, "Build Menu", game.open_menu.bind("build"), 114.0)
@@ -186,20 +237,20 @@ func _selection_actions(actor) -> void:
 	elif actor.kind == "market":
 		var market := _grid(_body, 3)
 		for resource in ["Food", "Wood", "Metal"]:
-			var rate: Array = Catalog.MARKET[resource]
-			_choice(market, "Buy " + resource, {"Gold": rate[0]}, game.exchange.bind(resource, true))
+			var rate: Vector2i = game.world.market_prices(0, resource)
+			_market_buys[resource] = _choice(market, "Buy " + resource, {"Gold": rate.x}, game.exchange.bind(resource, true))
 		for resource in ["Food", "Wood", "Metal"]:
 			_choice(market, "Sell " + resource, {resource: 10}, game.exchange.bind(resource, false))
 	else:
-		var trains: Array = actor.definition.get("trains", [])
+		var trains: Array = game.world.training_options(actor)
 		if trains.is_empty():
 			return
 		_ring = Ring.new()
 		_detail.get_parent().get_parent().add_child(_ring)
 		_ring.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var roster := _row(_body, 5)
+		var roster := _grid(_body, 3)
 		for kind in trains:
-			_choice(roster, Catalog.caption(kind), Catalog.UNITS[kind].cost, game.train.bind(kind))
+			_choice(roster, _caption(kind), game.world.definition(0, kind).cost, game.train.bind(kind))
 
 
 func _update_queue(actor) -> void:
@@ -209,9 +260,9 @@ func _update_queue(actor) -> void:
 		_detail.text = "Training queue empty"
 		return
 	var next: Dictionary = entries.front()
-	var duration: int = Catalog.UNITS[next.kind].ticks
+	var duration: int = game.world.definition(0, next.kind).ticks
 	_ring.progress = 1.0 - float(next.remaining) / duration
-	_detail.text = "%s · %d queued" % [Catalog.caption(next.kind), entries.size()]
+	_detail.text = "%s · %d queued" % [_caption(next.kind), entries.size()]
 
 
 func _buildings() -> void:
@@ -222,7 +273,22 @@ func _buildings() -> void:
 	var kinds := ["house", "wheat_farm", "storage", "market"] if _build_tab == "Civic" else [
 		"barracks", "shooting_range", "stable", "siege_workshop", "shipyard"]
 	for kind in kinds:
-		_choice(grid, Catalog.caption(kind), Catalog.BUILDINGS[kind].cost, game.arm_placement.bind(kind))
+		_build_choice(grid, kind, _caption(kind))
+
+
+func _caption(kind: String) -> String:
+	return game.world.definition(0, kind).get("name", Catalog.caption(kind))
+
+
+func _build_choice(grid: Container, kind: String, caption: String) -> void:
+	var spec: Dictionary = game.world.definition(0, kind)
+	if spec.is_empty():
+		return
+	var button := _choice(grid, caption, spec.cost, game.arm_placement.bind(kind))
+	if not game.world.available(0, kind):
+		button.text = caption + ("
+Castle Tier %s" % ["I", "II", "III"][spec.tier - 1])
+		button.disabled = true
 
 
 func _set_tab(value: String) -> void:
@@ -274,17 +340,21 @@ func _resize() -> void:
 	position_controls()
 
 
-func position_controls() -> void:
-	var canvas := get_viewport().get_visible_rect().size
+static func safe_area(view: Viewport, window: Window) -> Rect2:
+	var canvas := view.get_visible_rect().size
 	var safe := Rect2(Vector2.ZERO, canvas)
 	if OS.has_feature("android"):
-		var window := get_window()
 		var physical := Vector2(window.size)
 		var display := Rect2(DisplayServer.get_display_safe_area())
 		display.position -= Vector2(window.position)
 		var clipped := display.intersection(Rect2(Vector2.ZERO, physical))
 		if clipped.has_area():
 			safe = Rect2(clipped.position * canvas / physical, clipped.size * canvas / physical)
+	return safe
+
+
+func position_controls() -> void:
+	var safe := safe_area(get_viewport(), get_window())
 	var margin := 16.0
 	_top.reset_size()
 	_top.position = safe.position + Vector2(margin, margin)

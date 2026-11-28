@@ -1,0 +1,28 @@
+{
+  "civ_id": "teutons",
+  "name": "Teutons",
+  "keep": "teuton_keep",
+  "description": "Stronger walls and armored infantry",
+  "modifiers": [
+    {"kinds": ["stone_wall_segment", "stone_wall_corner", "stone_wall_gate", "stone_wall_tower"], "stat": "hp", "factor": 1.2},
+    {"kinds": ["wheat_farm"], "stat": "cost.Wood", "factor": 0.7},
+    {"producers": ["barracks"], "kinds": ["heavy_knight"], "tier": 2, "stat": "hp", "factor": 1.15}
+  ],
+  "defender_range": 1.1,
+  "disabled_units": ["light_cavalry", "horse_archer", "bombard", "hand_cannoneer"],
+  "unique_units": {
+    "teutonic_knight": {
+      "name": "Teutonic Knight", "producer": "keep", "tier": 3,
+      "hp": 600, "speed": 2.1, "pop": 2, "cost": {"Metal": 20, "Gold": 25}, "ticks": 160,
+      "tags": ["HeavyWarrior", "Organic", "Unique"], "immune": ["Stun", "Slow"],
+      "resistance": {"melee": 0.7, "arrow": 0.7},
+      "attack": {"base": 34, "range": 1.5, "cooldown": 13, "splash": 1.4, "bonus": {"Building": -10}}
+    },
+    "ironclad_ram": {
+      "name": "Ironclad Ram", "producer": "siege_workshop", "tier": 2,
+      "hp": 1500, "speed": 1.5, "pop": 3, "cost": {"Wood": 40, "Gold": 25}, "ticks": 150,
+      "tags": ["SiegeWeapon", "Unique"], "resistance": {"arrow": 0.35, "tower": 0.35},
+      "attack": {"base": 5, "range": 1.5, "cooldown": 18, "bonus": {"Building": 65}}
+    }
+  }
+}

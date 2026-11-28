@@ -1,0 +1,32 @@
+{
+  "civ_id": "japanese",
+  "name": "Japanese",
+  "keep": "japanese_keep",
+  "description": "Fast infantry and precision archers",
+  "modifiers": [
+    {"producers": ["barracks"], "stat": "attack.cooldown", "factor": 0.8},
+    {"kinds": ["fishing_boat"], "stat": "gather_rate", "factor": 1.25},
+    {"kinds": ["storage", "shipyard"], "stat": "cost.Wood", "factor": 0.75},
+    {"kinds": ["wooden_wall_tower", "stone_wall_tower"], "stat": "attack.cooldown", "factor": 0.85}
+  ],
+  "repair_price": 0.55,
+  "disabled_units": ["heavy_knight", "bombard"],
+  "unique_units": {
+    "samurai": {
+      "name": "Samurai", "producer": "barracks", "tier": 2,
+      "hp": 290, "speed": 3.6, "pop": 1, "cost": {"Metal": 15, "Gold": 15}, "ticks": 100,
+      "tags": ["HeavyWarrior", "Organic", "Unique"],
+      "includes_civ_bonus": ["attack.cooldown"],
+      "attack": {"base": 24, "range": 1.4, "cooldown": 7.5,
+        "exclusive_tags": ["HeavyWarrior", "Unique", "SiegeWeapon"],
+        "bonus": {"HeavyWarrior": 15, "Unique": 15, "SiegeWeapon": 15, "Building": -10}}
+    },
+    "yumi_archer": {
+      "name": "Yumi Archer", "producer": "shooting_range", "tier": 2,
+      "hp": 155, "speed": 3.2, "pop": 1, "cost": {"Food": 12, "Wood": 15}, "ticks": 80,
+      "tags": ["LightShooter", "Organic", "Unique"],
+      "attack": {"base": 10, "range": 9.2, "cooldown": 13, "projectile": 18,
+        "bonus": {"LightShooter": 4, "HeavyShooter": 4, "LightWarrior": 3, "Building": -3}}
+    }
+  }
+}
