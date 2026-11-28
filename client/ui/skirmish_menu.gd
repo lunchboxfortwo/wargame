@@ -1,5 +1,6 @@
 extends CanvasLayer
 
+const Audio := preload("res://audio/sfx.gd")
 const Civs := preload("res://data/civilizations.gd")
 const Hud := preload("map_hud.gd")
 
@@ -23,7 +24,7 @@ func _ready() -> void:
 func show_setup(settings: Dictionary) -> void:
 	_settings = settings
 	_open_panel(768)
-	_heading("Skirmish Setup")
+	_setup_header()
 	var opposing := _row(_body, 22)
 	for seat in ["player", "opponent"]:
 		var column := _column(opposing, 8)
@@ -57,6 +58,17 @@ func show_setup(settings: Dictionary) -> void:
 	launch.custom_minimum_size.y = 60
 	_update_choices()
 	_position_panel()
+
+
+func _setup_header() -> void:
+	var header := _row(_body, 8)
+	var heading := _label(header, "Skirmish Setup", 42, Hud.INK, Hud.TITLE_FONT)
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var audio := _button(header, "Audio On", Callable())
+	audio.size_flags_horizontal = Control.SIZE_SHRINK_END
+	Audio.toggle_button(audio)
+	var online := _button(header, "Online Lobbies", launcher.show_online)
+	online.size_flags_horizontal = Control.SIZE_SHRINK_END
 
 
 func show_result(result: int) -> void:
@@ -169,7 +181,9 @@ func _button(parent: Container, caption: String, action: Callable, primary := fa
 	var focus := _style(Color.TRANSPARENT, Hud.AMBER, 5)
 	focus.set_border_width_all(2)
 	button.add_theme_stylebox_override("focus", focus)
-	button.pressed.connect(action)
+	if action.is_valid():
+		button.pressed.connect(Audio.play.bind("tap"))
+		button.pressed.connect(action)
 	parent.add_child(button)
 	return button
 

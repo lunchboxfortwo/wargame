@@ -13,14 +13,23 @@ mkdir -p "$root/build"
 exec 8>"$root/build/.build.lock"
 flock 8
 tmp=$(mktemp -d "$root/build/.android.XXXXXXXX")
-trap 'rm -rf -- "$tmp"' EXIT
+lobby_pid=
+cleanup() {
+    if [[ -n "$lobby_pid" ]]; then
+        kill "$lobby_pid" 2>/dev/null || true
+        wait "$lobby_pid" 2>/dev/null || true
+    fi
+    rm -rf -- "$tmp"
+}
+trap cleanup EXIT
 mkdir -p "$tmp/config"
 
 # Give export a fresh editor configuration and use the pinned private template cache.
-editor=(env XDG_CONFIG_HOME="$tmp/config" XDG_DATA_HOME="$HOME/.local/share" "$godot")
+editor=(env XDG_CONFIG_HOME="$tmp/config" "$godot")
 run_godot() {
     local result=0
-    "${editor[@]}" --headless --path "$root/client" "$@" > "$tmp/godot.log" 2>&1 || result=$?
+    XDG_DATA_HOME="${WARGAME_TEST_DATA_HOME:-$HOME/.local/share}" \
+        "${editor[@]}" --headless --path "$root/client" "$@" > "$tmp/godot.log" 2>&1 || result=$?
     cat "$tmp/godot.log"
     if (( result != 0 )) || grep -Eq '(^|[[:space:]])(SCRIPT |SHADER )?ERROR:' "$tmp/godot.log"; then
         return 1
@@ -37,6 +46,27 @@ run_godot --script res://tests/civilizations_test.gd
 run_godot --script res://tests/defense_towers_test.gd
 run_godot --script res://tests/skirmish_flow_test.gd
 run_godot --script res://tests/skirmish_soak_test.gd
+run_godot --script res://tests/audio_sfx_test.gd
+
+npm --prefix "$root/server" ci --ignore-scripts
+HOST=127.0.0.1 PORT=0 node "$root/server/index.js" > "$tmp/lobby.log" 2>&1 &
+lobby_pid=$!
+lobby_address=
+for attempt in {1..50}; do
+    lobby_address=$(sed -n 's/^Wargame lobby server listening on //p' "$tmp/lobby.log")
+    if [[ -n "$lobby_address" ]] || ! kill -0 "$lobby_pid" 2>/dev/null; then
+        break
+    fi
+    sleep 0.1
+done
+if [[ -z "$lobby_address" ]]; then
+    cat "$tmp/lobby.log" >&2
+    echo 'Could not start the local lobby server.' >&2
+    exit 1
+fi
+# Keep the online UI test from changing the developer’s saved nickname or server.
+WARGAME_TEST_DATA_HOME="$tmp/online-data" run_godot --script res://tests/online_lobby_test.gd -- "http://$lobby_address"
+
 run_godot --quit-after 2
 run_godot --export-debug Android "$tmp/unsigned.apk"
 
@@ -73,6 +103,11 @@ for asset in teutons/teuton_tower vikings/viking_tower ottomans/ottoman_tower ja
         sed -n 's/^path="res:\/\/\([^"]*\)"$/\1/p')
     unzip -p "$tmp/signed.apk" "assets/${scene:?Tower model is missing its imported scene}" > /dev/null
 done
+manifest=$("$sdk_tools/aapt2" dump permissions "$tmp/signed.apk")
+if ! grep -q 'android.permission.INTERNET' <<<"$manifest"; then
+    echo 'Missing Android internet permission.' >&2
+    exit 1
+fi
 badging=$("$sdk_tools/aapt2" dump badging "$tmp/signed.apk" 2> "$tmp/badging.log")
 if [[ -s "$tmp/badging.log" ]]; then
     cat "$tmp/badging.log" >&2
