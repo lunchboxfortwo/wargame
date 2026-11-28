@@ -25,10 +25,11 @@ trap cleanup EXIT
 mkdir -p "$tmp/config"
 
 # Give export a fresh editor configuration and use the pinned private template cache.
-editor=(env XDG_CONFIG_HOME="$tmp/config" XDG_DATA_HOME="$HOME/.local/share" "$godot")
+editor=(env XDG_CONFIG_HOME="$tmp/config" "$godot")
 run_godot() {
     local result=0
-    "${editor[@]}" --headless --path "$root/client" "$@" > "$tmp/godot.log" 2>&1 || result=$?
+    XDG_DATA_HOME="${WARGAME_TEST_DATA_HOME:-$HOME/.local/share}" \
+        "${editor[@]}" --headless --path "$root/client" "$@" > "$tmp/godot.log" 2>&1 || result=$?
     cat "$tmp/godot.log"
     if (( result != 0 )) || grep -Eq '(^|[[:space:]])(SCRIPT |SHADER )?ERROR:' "$tmp/godot.log"; then
         return 1
@@ -62,7 +63,8 @@ if [[ -z "$lobby_address" ]]; then
     echo 'Could not start the local lobby server.' >&2
     exit 1
 fi
-run_godot --script res://tests/online_lobby_test.gd -- "http://$lobby_address"
+# Keep the online UI test from changing the developer’s saved nickname or server.
+WARGAME_TEST_DATA_HOME="$tmp/online-data" run_godot --script res://tests/online_lobby_test.gd -- "http://$lobby_address"
 
 run_godot --quit-after 2
 run_godot --export-debug Android "$tmp/unsigned.apk"

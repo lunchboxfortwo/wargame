@@ -98,7 +98,12 @@ func _capture() -> void:
 		return
 	match_view._choose_build("house")
 	var build_point: Vector2 = match_view._world_point(Vector2(18, 17))
-	match_view._tap(match_view.camera.unproject_position(match_view.map.ground_position(build_point)))
+	var screen: Vector2 = match_view.camera.unproject_position(match_view.map.ground_position(build_point))
+	for pressed: bool in [true, false]:
+		touch = InputEventScreenTouch.new()
+		touch.position = screen
+		touch.pressed = pressed
+		root.push_input(touch, true)
 	if not await _until(func(): return host.entities.values().any(func(entity): return entity.kind == "house"), "house built"):
 		return
 	if not await _save("chunk5-online-match.png"):

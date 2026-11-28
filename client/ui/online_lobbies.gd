@@ -31,6 +31,7 @@ var _panel: PanelContainer
 var _body: VBoxContainer
 var _status: Label
 var _back: Button
+var _create_button: Button
 var _nickname: LineEdit
 var _server: LineEdit
 var _code: LineEdit
@@ -108,23 +109,18 @@ func _show_create() -> void:
 	var map := _field_options(fields, "Map", ["Archipelago River", "Twin Castles"])
 	var speed := _field_options(fields, "Speed", ["Normal", "Fast"])
 	var bots := _field_options(fields, "Bots", ["0", "1", "2", "3"])
-	var start := UI.button(_body, "Create Open Room", Callable(), _height, 0.0, true)
-	start.pressed.connect(Audio.play.bind("tap"))
-	start.pressed.connect(func():
-		start.disabled = true
-		await _create_room(MAPS[map.selected], SPEEDS[speed.selected], bots.selected)
-		if is_instance_valid(start):
-			start.disabled = false
-	)
+	_create_button = UI.button(_body, "Create Open Room", func():
+		_create_room(MAPS[map.selected], SPEEDS[speed.selected], bots.selected), _height, 0.0, true)
 	_layout()
 
 
 func _create_room(map_id: String, speed: String, bot_count: int) -> void:
-	if _busy or _base.is_empty():
+	if _busy:
+		return
+	if _base.is_empty():
 		_show_notice("Set the lobby server URL in the browser.")
 		return
-	_busy = true
-	_back.disabled = true
+	_set_creation_busy(true)
 	_show_notice("Creating room…")
 	var response := await Directory.create_room(self, _base, {
 		"hostName": Prefs.load_values().nickname, "mapId": map_id,
@@ -134,11 +130,16 @@ func _create_room(map_id: String, speed: String, bot_count: int) -> void:
 		_busy = false
 		return
 	if response.has("error"):
-		_busy = false
-		_back.disabled = false
+		_set_creation_busy(false)
 		_show_notice(UI.error_caption(response.error))
 	else:
 		_join(response.room.roomId, response.playerToken)
+
+
+func _set_creation_busy(busy: bool) -> void:
+	_busy = busy
+	_back.disabled = busy
+	_create_button.disabled = busy
 
 
 func _connect_server() -> void:
@@ -272,6 +273,7 @@ func _room_changed() -> void:
 
 
 func _show_ready() -> void:
+	_busy = false
 	_page = "ready"
 	_open("Room " + session.room.code, "Leave Room", _leave_room)
 	var split := UI.row(_body, 20)
@@ -374,8 +376,10 @@ func _session_failed(code: String) -> void:
 		_disconnect_session_signals(session)
 		session.leave()
 		session = null
-		_busy = false
-		_back.disabled = false
+		if _page == "create":
+			_set_creation_busy(false)
+		else:
+			_busy = false
 	_show_notice(UI.error_caption(code))
 
 

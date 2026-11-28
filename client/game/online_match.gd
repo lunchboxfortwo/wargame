@@ -61,6 +61,14 @@ func _ready() -> void:
 	session.failed.connect(_error)
 
 
+func _exit_tree() -> void:
+	if is_instance_valid(session):
+		session.snapshot_received.disconnect(_snapshot)
+		session.delta_received.disconnect(_delta)
+		session.connection_changed.disconnect(_connection)
+		session.failed.disconnect(_error)
+
+
 func _process(delta: float) -> void:
 	battle.sync(delta)
 	if _notice_until > 0 and Time.get_ticks_msec() >= _notice_until:
@@ -202,13 +210,11 @@ func _builder() -> Actor:
 
 func _choose_build(kind: String) -> void:
 	_building = kind
-	camera.placement_mode = true
 	_refresh_hud()
 
 
 func _cancel_build() -> void:
 	_building = ""
-	camera.placement_mode = false
 	_refresh_hud()
 
 
@@ -320,6 +326,8 @@ func _refresh_hud() -> void:
 
 
 func _layout() -> void:
+	if not is_inside_tree():
+		return
 	var height := Hud.touch_height(get_viewport(), get_window())
 	var theme := UI.theme_for(height)
 	for panel in [_top, _bottom]:
@@ -329,6 +337,8 @@ func _layout() -> void:
 
 
 func _position_hud() -> void:
+	if not is_inside_tree():
+		return
 	var safe := Hud.safe_area(get_viewport(), get_window()).grow(-16)
 	_top.reset_size()
 	_bottom.reset_size()
