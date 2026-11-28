@@ -21,13 +21,15 @@ var grid: Grid
 var controllers: Array = []
 var match_result := -1
 var _keeps := {}
+var _tower_ramp: Callable
 
 var _next_id := 1
 var _next_projectile := 1
 
 
-func _init(surface: Callable = _flat_ground) -> void:
+func _init(surface: Callable = _flat_ground, tower_ramp := Callable()) -> void:
 	grid = Grid.new(surface, allied)
+	_tower_ramp = tower_ramp
 
 
 static func _flat_ground(_cell: Vector2i, naval: bool, _placement: bool) -> bool:
@@ -57,6 +59,14 @@ func definition(faction: int, kind: String) -> Dictionary:
 func available(faction: int, kind: String) -> bool:
 	var spec := definition(faction, kind)
 	return not spec.is_empty() and factions[faction].tier >= spec.get("tier", 1)
+
+
+func defense_tower(faction: int) -> String:
+	var civ: Dictionary = factions[faction].civ
+	for kind in civ.get("unique_buildings", {}):
+		if definition(faction, kind).get("tower", false):
+			return kind
+	return ""
 
 
 func training_options(building: Actor) -> Array:
@@ -301,7 +311,8 @@ func _step_structure(actor: Actor) -> void:
 			actor.definition["locked"] = locked
 			grid.changed_gate()
 		actor.gate_open = open
-	if actor.definition.has("attack") and not factions[actor.faction].civ.is_empty():
+	# Legacy wall layouts without civilizations use their towers as rampart positions only.
+	if actor.definition.has("attack") and (not actor.is_wall() or not factions[actor.faction].civ.is_empty()):
 		Combat.step(self, actor, true)
 	if actor.queue.is_empty():
 		return
@@ -492,11 +503,14 @@ func preview(faction: int, kind: String, start: Vector2i, end: Vector2i) -> Dict
 
 func _placement_reason(faction: int, cell: Vector2i, definition: Dictionary, walls: bool,
 		naval: bool, reserved: Dictionary) -> String:
+	var standalone_tower: bool = not walls and definition.get("tower", false)
 	for point in Grid.footprint(cell, definition.get("radius", 0)):
 		if not grid.traversable(point, naval, true):
 			return "Unsuitable ground"
 		if grid.occupied.has(point) or reserved.has(point) or _unit_at(point):
 			return "Occupied tile"
+		if standalone_tower and _tower_ramp.is_valid() and _tower_ramp.call(point):
+			return "Ramp passage"
 	var base_distance := INF
 	var army_distance := INF
 	var enemy_distance := INF
@@ -511,6 +525,10 @@ func _placement_reason(faction: int, cell: Vector2i, definition: Dictionary, wal
 				army_distance = minf(army_distance, distance)
 		else:
 			enemy_distance = minf(enemy_distance, distance)
+		if standalone_tower and actor.kind == "keep":
+			var offset: Vector2i = (actor.cell - cell).abs()
+			if maxi(offset.x, offset.y) <= int(actor.radius()) + 1 + int(definition.radius):
+				return "Keep spawn area"
 	var at_base := base_distance <= (28.0 if walls else 25.0)
 	if not at_base and army_distance > (12.0 if walls else 6.0):
 		return "Too far from keep or army"
@@ -722,7 +740,7 @@ func _step_projectiles() -> void:
 					_hit(shot.faction, shot.kind, other, shot.attack)
 		elif target:
 			_hit(shot.faction, shot.kind, target, shot.attack)
-		events.append({"type": "impact", "at": shot.end, "siege": splash > 0.0,
+		events.append({"type": "impact", "at": shot.end, "kind": shot.kind, "siege": splash > 0.0,
 			"direction": (shot.start - shot.end).normalized()})
 		shot.active = false
 

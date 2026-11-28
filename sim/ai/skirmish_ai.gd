@@ -25,6 +25,7 @@ var home: Vector2
 var direction: int
 var next_wave: int
 var waves := 0
+var _built_defense_tower := false
 var _sites: Array[Vector2i] = []
 
 
@@ -85,6 +86,7 @@ func step(world) -> void:
 	if not structures.has("shipyard") and world.actors.values().any(func(actor: Actor) -> bool: return actor.kind == "fish_shoal"):
 		_build(world, "shipyard")
 
+	var tower_budget := _build_defense_tower(world, structures)
 	var signature: Dictionary = SIGNATURE[state.civ_id]
 	for kind in PRODUCTION:
 		if not structures.has(kind):
@@ -108,7 +110,7 @@ func step(world) -> void:
 		if kind == "keep" and unit == "peasant":
 			continue
 		var spec: Dictionary = world.definition(faction, unit)
-		if not _has_training_budget(state, spec.cost):
+		if not _has_training_budget(state, spec.cost, tower_budget):
 			continue
 		if state.tier == 3 and not _can_support_flagship(world, structures, kind, spec.cost):
 			continue
@@ -148,13 +150,13 @@ func step(world) -> void:
 
 
 
-func _has_training_budget(state: Dictionary, cost: Dictionary) -> bool:
-	if state.tier == 3:
-		return true
+func _has_training_budget(state: Dictionary, cost: Dictionary, tower_budget: Dictionary) -> bool:
 	var preparing_settlement: bool = state.tier == 1 and state.upgrade_end == 0
 	var reserve := {"Food": 120, "Gold": 80} if preparing_settlement else {"Food": 200, "Metal": 150, "Gold": 150}
+	if state.tier == 3:
+		reserve.clear()
 	for resource in cost:
-		if state.stock[resource] - cost[resource] < reserve.get(resource, 0):
+		if state.stock[resource] - cost[resource] < maxi(reserve.get(resource, 0), tower_budget.get(resource, 0)):
 			return false
 	return true
 
@@ -225,6 +227,25 @@ func _defense(world, structures: Dictionary) -> void:
 		world.build(faction, "stone_wall_stairs", stair, stair)
 
 
+func _build_defense_tower(world, structures: Dictionary) -> Dictionary:
+	if _built_defense_tower:
+		return {}
+	var kind: String = world.defense_tower(faction)
+	if kind.is_empty() or structures.has(kind) or not world.available(faction, kind):
+		return {}
+	# Cover the approaches beside the wall line and leave its central passage open.
+	for advance in [11, 10, 12, 9, 13, 8, 7, 6]:
+		for flank in [7, -7, 8, -8, 6, -6, 5, -5, 9, -9]:
+			var cell := Vector2i(home) + Vector2i(advance, flank) * direction
+			var plan: Dictionary = world.preview(faction, kind, cell, cell)
+			if plan.valid:
+				_built_defense_tower = world.build(faction, kind, cell, cell)
+				return {}
+			if plan.tiles[0].reason == "Insufficient resources":
+				return plan.cost
+	return {}
+
+
 func _garrison(world, structures: Dictionary, army: Array[Actor]) -> Array[int]:
 	var assigned: Array[int] = []
 	if not structures.has("stone_wall_tower") or not structures.has("stone_wall_stairs"):
@@ -257,12 +278,16 @@ func _objective(world, unit: Actor, keep: Actor) -> Actor:
 		return keep
 	var best := keep
 	var distance := 20.0
-	for wall: Actor in world.actors.values():
-		if wall.faction != opponent or not wall.is_wall() or wall.hp <= 0:
+	for defense: Actor in world.actors.values():
+		if defense.faction != opponent or defense.hp <= 0:
 			continue
-		var candidate := keep.position.distance_to(wall.position)
+		var candidate := keep.position.distance_to(defense.position)
+		if "Tower" in defense.tags and candidate < 20.0:
+			return defense
+		if not defense.is_wall():
+			continue
 		if candidate < distance:
-			best = wall
+			best = defense
 			distance = candidate
 	return best
 

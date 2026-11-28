@@ -16,6 +16,8 @@ var _preview_materials: Array[ShaderMaterial] = []
 var _preview_mesh := PlaneMesh.new()
 var _bolt := SphereMesh.new()
 var _stone := SphereMesh.new()
+var _tower_arrow := BoxMesh.new()
+var _cannonball := SphereMesh.new()
 
 
 func _ready() -> void:
@@ -36,6 +38,11 @@ func _ready() -> void:
 	_stone.radius = 0.16
 	_stone.height = 0.32
 	_stone.material = _flat(Color("#f49c67"), false)
+	_tower_arrow.size = Vector3(0.065, 0.065, 0.48)
+	_tower_arrow.material = _flat(Color("#fff2c9"), false)
+	_cannonball.radius = 0.16
+	_cannonball.height = 0.32
+	_cannonball.material = _flat(Color("#3e352e"), false)
 
 
 func sync(delta: float) -> void:
@@ -79,6 +86,8 @@ func sync(delta: float) -> void:
 			var factor := 1.0 - exp(-delta * 13.0)
 			view.gate_left.rotation.y = lerpf(view.gate_left.rotation.y, open, factor)
 			view.gate_right.rotation.y = lerpf(view.gate_right.rotation.y, -open, factor)
+		if view.has("turret"):
+			view.turret.rotation.y = actor.facing.angle_to(Vector2.DOWN) - view.model.rotation.y
 		if not actor.is_unit() and (actor.hp != view.last_hp or actor.hp < actor.max_hp * 0.3):
 			_vfx.update_building_damage(view.damage, actor.hp, actor.max_hp)
 		view.last_hp = actor.hp
@@ -136,6 +145,13 @@ func _add_actor(actor: Actor) -> void:
 		elif actor.is_wall():
 			damage.position.y = maxf(damage.position.y, size.y * 1.04)
 		view.damage = damage
+		if "Tower" in actor.tags:
+			var bombard := actor.kind == "ottoman_tower"
+			view.weapon = model.find_child("MuzzleFX" if bombard else "ProjectileFX", true, false)
+			if bombard:
+				view.turret = model.find_child("Turret", true, false)
+			if actor.kind == "viking_tower":
+				_vfx.light_beacon(model.find_child("BeaconFX", true, false))
 
 
 func _actor_position(actor: Actor) -> Vector3:
@@ -205,6 +221,14 @@ func _show_event(event: Dictionary) -> void:
 			if not actors.has(event.source):
 				return
 			var view: Dictionary = actors[event.source]
+			if event.kind == "ottoman_tower":
+				_vfx.bombard_fire(view.weapon.global_position, view.turret.global_basis.z)
+				return
+			if event.kind == "viking_tower":
+				var shooter: Actor = game.world.actors[event.source]
+				var forward := Vector3(shooter.facing.x, 0.0, shooter.facing.y)
+				_vfx.fire_arrow_burst(view.weapon.global_position + forward, forward)
+				return
 			if not event.siege:
 				return
 			if view.has("motion"):
@@ -218,6 +242,8 @@ func _show_event(event: Dictionary) -> void:
 			var at: Vector3 = map.ground_position(event.at) + Vector3.UP * 0.9
 			var direction := Vector3(event.direction.x, 0.0, event.direction.y)
 			_vfx.impact_sparks(at + direction * 0.40, direction, event.siege)
+			if event.kind == "viking_tower":
+				_vfx.fire_arrow_burst(at, Vector3.UP)
 		"melee":
 			var view: Dictionary = actors.get(event.source, {})
 			if view.has("motion"):
@@ -241,16 +267,34 @@ func _sync_projectiles(world) -> void:
 		var end: Vector3 = map.ground_position(shot.end) + Vector3.UP * 0.85
 		var progress := clampf((shot.elapsed - 1.0 + world.accumulator / world.TICK_SECONDS) / shot.duration, 0.0, 1.0)
 		var arc: float = shot.attack.get("arc", 0.0)
-		var at := start.lerp(end, progress) + Vector3.UP * (4.0 * arc * progress * (1.0 - progress))
+		var view: Dictionary = actors.get(shot.source, {})
 		if not _projectiles.has(id):
 			var marker := MeshInstance3D.new()
 			marker.mesh = _stone if arc > 0.0 else _bolt
+			var tint := Color("#f9a449")
+			var width := 0.135 if arc > 0.0 else 0.075
+			if view.has("weapon"):
+				start = view.weapon.global_position
+				if shot.kind == "ottoman_tower":
+					marker.mesh = _cannonball
+				else:
+					start += Vector3(shot.end.x - shot.start.x, 0.0, shot.end.y - shot.start.y).normalized()
+					marker.mesh = _tower_arrow
+					if shot.kind == "teuton_tower":
+						marker.scale.z = 0.65
+					tint = Color("#ff6d23") if shot.kind == "viking_tower" else Color("#ffe6a7")
+					width = 0.13 if shot.kind == "viking_tower" else 0.055
+				marker.set_meta("weapon_origin", start)
 			marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			marker.position = at
+			marker.position = start.lerp(end, progress)
 			add_child(marker)
 			_projectiles[id] = marker
-			_vfx.track_projectile(marker, Color("#f9a449"), 0.135 if arc > 0.0 else 0.075)
-		_projectiles[id].position = at
+			_vfx.track_projectile(marker, tint, width)
+		var marker: MeshInstance3D = _projectiles[id]
+		start = marker.get_meta("weapon_origin", start)
+		marker.position = start.lerp(end, progress) + Vector3.UP * (4.0 * arc * progress * (1.0 - progress))
+		if marker.mesh == _tower_arrow and Vector2(end.x - start.x, end.z - start.z).length_squared() > 0.01:
+			marker.look_at(end, Vector3.UP, true)
 	for id in _projectiles.keys():
 		if not active.has(id):
 			_projectiles[id].queue_free()

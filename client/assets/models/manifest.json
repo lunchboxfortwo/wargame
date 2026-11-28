@@ -714,6 +714,26 @@
       ]
     },
     {
+      "id": "teuton_tower",
+      "name": "Bastion Tower",
+      "civilization": "teutons",
+      "category": "buildings",
+      "path": "teutons/teuton_tower.glb",
+      "triangles": 1116,
+      "bytes": 77460,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        2.63,
+        5.25,
+        2.55
+      ],
+      "nodes": [
+        "DamageFX",
+        "ProjectileFX"
+      ]
+    },
+    {
       "id": "teutonic_knight",
       "name": "Teutonic Knight",
       "civilization": "teutons",
@@ -764,6 +784,27 @@
       ],
       "nodes": [
         "DamageFX"
+      ]
+    },
+    {
+      "id": "viking_tower",
+      "name": "Timber Watchtower",
+      "civilization": "vikings",
+      "category": "buildings",
+      "path": "vikings/viking_tower.glb",
+      "triangles": 1162,
+      "bytes": 80088,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        2.68,
+        4.944,
+        2.801
+      ],
+      "nodes": [
+        "BeaconFX",
+        "DamageFX",
+        "ProjectileFX"
       ]
     },
     {
@@ -822,6 +863,27 @@
       ]
     },
     {
+      "id": "ottoman_tower",
+      "name": "Bombard Tower",
+      "civilization": "ottomans",
+      "category": "buildings",
+      "path": "ottomans/ottoman_tower.glb",
+      "triangles": 1160,
+      "bytes": 78496,
+      "surfaces": 3,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        2.68,
+        5.67,
+        2.83
+      ],
+      "nodes": [
+        "DamageFX",
+        "MuzzleFX",
+        "Turret"
+      ]
+    },
+    {
       "id": "great_turkish_bombard",
       "name": "Great Turkish Bombard",
       "civilization": "ottomans",
@@ -876,6 +938,26 @@
       ],
       "nodes": [
         "DamageFX"
+      ]
+    },
+    {
+      "id": "japanese_tower",
+      "name": "Yagura Tower",
+      "civilization": "japanese",
+      "category": "buildings",
+      "path": "japanese/japanese_tower.glb",
+      "triangles": 1172,
+      "bytes": 84016,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        2.81,
+        5.004,
+        3.29
+      ],
+      "nodes": [
+        "DamageFX",
+        "ProjectileFX"
       ]
     },
     {

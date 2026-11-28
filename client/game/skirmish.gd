@@ -39,7 +39,7 @@ var _preview_dragging := false
 
 
 func _ready() -> void:
-	world = World.new(map.walkable)
+	world = World.new(map.walkable, map.tower_ramp)
 	if settings.is_empty():
 		_seed_match()
 	else:

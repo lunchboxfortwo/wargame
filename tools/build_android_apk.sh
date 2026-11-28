@@ -34,6 +34,7 @@ run_godot --script res://tests/match_input_test.gd
 run_godot --script res://tests/unit_motion_test.gd
 run_godot --script res://tests/terrain_navigation_test.gd
 run_godot --script res://tests/civilizations_test.gd
+run_godot --script res://tests/defense_towers_test.gd
 run_godot --script res://tests/skirmish_flow_test.gd
 run_godot --script res://tests/skirmish_soak_test.gd
 run_godot --quit-after 2
@@ -65,8 +66,12 @@ for scheme in v2 v3; do
         exit 1
     fi
 done
-for civ in teutons vikings ottomans japanese; do
-    unzip -p "$tmp/signed.apk" "assets/data/civs/$civ.json" > /dev/null
+for asset in teutons/teuton_tower vikings/viking_tower ottomans/ottoman_tower japanese/japanese_tower; do
+    civ="${asset%/*}"
+    unzip -p "$tmp/signed.apk" "assets/data/civs/$civ.json" | cmp "$root/data/civs/$civ.json" -
+    scene=$(unzip -p "$tmp/signed.apk" "assets/assets/models/$asset.glb.import" |
+        sed -n 's/^path="res:\/\/\([^"]*\)"$/\1/p')
+    unzip -p "$tmp/signed.apk" "assets/${scene:?Tower model is missing its imported scene}" > /dev/null
 done
 badging=$("$sdk_tools/aapt2" dump badging "$tmp/signed.apk" 2> "$tmp/badging.log")
 if [[ -s "$tmp/badging.log" ]]; then

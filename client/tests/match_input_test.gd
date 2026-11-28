@@ -19,7 +19,7 @@ func _run() -> void:
 	await process_frame
 	_game.set_process(false)
 	_game.camera.set_process(false)
-	_check(_map.models.entries.size() == 49, "The model manifest did not load the full roster.")
+	_check(_map.models.entries.size() == 53, "The model manifest did not load the full roster.")
 	for key in _map.models.entries:
 		var model = _map.models.make(key)
 		_check(model != null, "Model could not be instantiated: " + key)
