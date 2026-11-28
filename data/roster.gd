@@ -44,13 +44,13 @@ const UNITS := {
 	},
 	"battering_ram": {
 		"name": "Battering Ram", "hp": 1200, "speed": 1.5, "pop": 3, "cost": {"Wood": 40, "Gold": 20},
-		"ticks": 150, "tags": ["SiegeWeapon"], "attack": {"base": 5, "range": 1.5,
-			"cooldown": 18, "bonus": {"Building": 55}},
+		"ticks": 150, "tags": ["SiegeWeapon"], "resistance": {"arrow": 0.55, "tower": 0.55}, "attack": {"base": 5, "range": 1.5,
+			"cooldown": 18, "damage_type": "siege", "bonus": {"Building": 55}},
 	},
 	"catapult": {
 		"name": "Catapult", "hp": 300, "speed": 2.0, "pop": 3, "cost": {"Wood": 45, "Gold": 25},
 		"ticks": 200, "tags": ["SiegeWeapon"], "attack": {"base": 8, "range": 12.0, "cooldown": 23,
-			"projectile": 9.0, "arc": 3.0, "splash": 1.5,
+			"projectile": 9.0, "arc": 3.0, "splash": 1.5, "damage_type": "siege",
 			"bonus": {"Building": 35, "Worker": 10, "LightWarrior": 10, "LightShooter": 10}},
 	},
 	"war_galley": {
@@ -60,7 +60,12 @@ const UNITS := {
 	},
 	"fishing_boat": {
 		"name": "Fishing Boat", "hp": 200, "speed": 2.6, "pop": 1, "cost": {"Wood": 25},
-		"ticks": 100, "tags": ["Naval", "Ship"],
+		"ticks": 100, "tags": ["Naval", "Ship"], "gather_rate": 1.0,
+	},
+	"transport_ship": {
+		"name": "Transport Ship", "hp": 700, "speed": 2.5, "pop": 2,
+		"cost": {"Wood": 40, "Gold": 15}, "ticks": 150, "tags": ["Naval", "Ship"],
+		"capacity": 12, "unboard_ticks": 10,
 	},
 }
 const BUILDINGS := {
@@ -76,8 +81,8 @@ const BUILDINGS := {
 		"trains": ["light_cavalry", "heavy_knight"]},
 	"siege_workshop": {"name": "Siege Workshop", "hp": 720, "cost": {"Wood": 80, "Metal": 30}, "radius": 2,
 		"trains": ["battering_ram", "catapult"]},
-	"shipyard": {"name": "Shipyard", "hp": 550, "cost": {"Wood": 75}, "radius": 1,
-		"trains": ["fishing_boat", "war_galley"]},
+	"shipyard": {"name": "Shipyard", "hp": 550, "cost": {"Wood": 50, "Metal": 20}, "radius": 1,
+		"trains": ["fishing_boat", "war_galley", "transport_ship"]},
 	"storage": {"name": "Storage", "hp": 450, "cost": {"Wood": 55}, "radius": 1,
 		"storage": 250, "drop_off": true},
 	"market": {"name": "Market", "hp": 450, "cost": {"Wood": 65, "Gold": 20}, "radius": 1},
@@ -86,12 +91,12 @@ const WALLS := {
 	"wooden_wall_segment": {"hp": 2000, "cost": {"Wood": 3}},
 	"wooden_wall_corner": {"hp": 2000, "cost": {"Wood": 3}},
 	"wooden_wall_gate": {"hp": 2000, "cost": {"Wood": 20}, "gate": true},
-	"wooden_wall_tower": {"hp": 2000, "cost": {"Wood": 20}, "tower": true},
+	"wooden_wall_tower": {"hp": 2000, "cost": {"Wood": 20}, "tower": true, "attack": {"base": 8, "range": 8.0, "cooldown": 13, "projectile": 18.0, "damage_type": "tower"}},
 	"wooden_wall_stairs": {"hp": 2000, "cost": {"Wood": 10}, "stairs": true},
 	"stone_wall_segment": {"hp": 2500, "cost": {"Gold": 1}},
 	"stone_wall_corner": {"hp": 2500, "cost": {"Gold": 1}},
 	"stone_wall_gate": {"hp": 2500, "cost": {"Gold": 20}, "gate": true},
-	"stone_wall_tower": {"hp": 2500, "cost": {"Gold": 20}, "tower": true},
+	"stone_wall_tower": {"hp": 2500, "cost": {"Gold": 20}, "tower": true, "attack": {"base": 8, "range": 8.0, "cooldown": 13, "projectile": 18.0, "damage_type": "tower"}},
 	"stone_wall_stairs": {"hp": 2000, "cost": {"Wood": 10}, "stairs": true},
 }
 

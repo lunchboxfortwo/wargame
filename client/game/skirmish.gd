@@ -1,5 +1,8 @@
 extends Node3D
 
+signal ended(result: int)
+
+const Setup := preload("res://sim/skirmish_setup.gd")
 const World := preload("res://sim/world.gd")
 const Actor := preload("res://sim/actor.gd")
 const Catalog := preload("res://data/roster.gd")
@@ -7,6 +10,9 @@ const View := preload("res://rendering/battle_view.gd")
 const Overlay := preload("res://rendering/battle_overlay.gd")
 const Hud := preload("res://ui/map_hud.gd")
 
+var settings := {}
+var boarding_ship := 0
+var _ended := false
 var map
 var camera
 var world: World
@@ -35,7 +41,11 @@ var _preview_dragging := false
 
 func _ready() -> void:
 	world = World.new(map.walkable)
-	_seed_match()
+	if settings.is_empty():
+		_seed_match()
+	else:
+		Setup.seed(world, map.map_id, [settings.player, settings.opponent], settings.difficulty)
+		selected = [_actor_of_kind("peasant", 0, true).id]
 	battle = View.new()
 	battle.game = self
 	battle.map = map
@@ -62,9 +72,11 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if _ended:
+		return
 	world.advance(minf(delta, 0.25))
 	for id in selected.duplicate():
-		if not world.actors.has(id):
+		if not world.actors.has(id) or world.actors[id].carrier != 0:
 			selected.erase(id)
 	if menu != "" and not has_worker():
 		_clear_context()
@@ -72,6 +84,12 @@ func _process(delta: float) -> void:
 		_update_plan()
 	battle.sync(delta)
 	hud.refresh()
+	if world.match_result != -1:
+		_ended = true
+		_clear_context()
+		camera.set_process_unhandled_input(false)
+		camera.set_process_input(false)
+		ended.emit(world.match_result)
 
 
 func _seed_match() -> void:
@@ -175,7 +193,7 @@ func select_army() -> void:
 	var ids := []
 	for id in world.actors:
 		var actor: Actor = world.actors[id]
-		if actor.faction == 0 and actor.is_unit() and actor.definition.has("attack") and actor.kind != "peasant":
+		if actor.faction == 0 and actor.is_unit() and actor.definition.has("attack") and actor.kind != "peasant" and actor.carrier == 0:
 			ids.append(id)
 	_select(ids)
 
@@ -207,6 +225,7 @@ func back() -> void:
 
 
 func _clear_context() -> void:
+	boarding_ship = 0
 	box_mode = false
 	attack_mode = false
 	menu = ""
@@ -219,12 +238,38 @@ func _clear_context() -> void:
 
 
 func squad_order(order: String) -> void:
+	boarding_ship = 0
 	if order == "Attack-Move":
 		attack_mode = not attack_mode
 	else:
 		attack_mode = false
 		world.order_units(0, selected, order.to_lower())
 	hud.refresh()
+
+
+func upgrade() -> void:
+	world.upgrade(0)
+	hud.refresh()
+
+
+func toggle_deploy() -> void:
+	world.toggle_deploy(0, selected)
+	hud.refresh()
+
+
+func arm_boarding() -> void:
+	var actor := primary_actor()
+	if actor and actor.definition.has("capacity"):
+		boarding_ship = 0 if boarding_ship == actor.id else actor.id
+		attack_mode = false
+		hud.refresh()
+
+
+func unload() -> void:
+	var actor := primary_actor()
+	if actor:
+		world.unload(0, actor.id)
+		hud.refresh()
 
 
 func train(kind: String) -> void:
@@ -252,7 +297,7 @@ func _pick_actor(screen: Vector2) -> Actor:
 	var best_score := INF
 	for id in views:
 		var actor: Actor = world.actors.get(id)
-		if not actor:
+		if not actor or actor.carrier != 0:
 			continue
 		var info: Dictionary = views[id]
 		var origin: Vector3 = info.root.position
@@ -272,16 +317,24 @@ func _tap(screen: Vector2) -> void:
 	var actor := _pick_actor(screen)
 	var point: Vector2 = map.pick_ground(screen)
 	var primary := primary_actor()
-	if attack_mode and primary and primary.is_unit():
+	if boarding_ship != 0:
+		if actor and actor.faction == 0 and actor.is_unit() and not actor.is_naval():
+			world.board(0, boarding_ship, [actor.id])
+		else:
+			boarding_ship = 0
+	elif attack_mode and primary and primary.is_unit():
 		var enemy := actor and actor.faction >= 0 and not world.allied(0, actor.faction)
 		world.order_units(0, selected, "attack" if enemy else "attack_move", point, actor.id if enemy else 0)
 		battle.pulse(actor.position if enemy else point, true)
 		attack_mode = false
 	elif actor and actor.faction == 0:
-		if primary and has_worker() and actor.kind == "wheat_farm":
+		if primary and primary.is_unit() and not primary.is_naval() and actor.definition.has("capacity"):
+			world.board(0, actor.id, selected)
+			_select([actor.id])
+		elif primary and has_worker() and actor.kind == "wheat_farm":
 			world.order_units(0, selected, "gather", actor.position, actor.id)
 			battle.pulse(actor.position, false)
-		elif primary and has_worker() and not actor.is_unit() and actor.hp < actor.max_hp:
+		elif primary and has_worker() and (not actor.is_unit() or actor.is_naval()) and actor.hp < actor.max_hp:
 			world.order_units(0, selected, "repair", actor.position, actor.id)
 		elif primary and primary.is_unit() and actor.is_wall():
 			world.order_units(0, selected, "move", actor.position)

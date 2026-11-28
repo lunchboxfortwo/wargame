@@ -1,0 +1,31 @@
+{
+  "civ_id": "ottomans",
+  "name": "Turks / Ottomans",
+  "keep": "ottoman_keep",
+  "description": "Gunpowder and long-range siege",
+  "modifiers": [
+    {"kinds": ["siege_workshop"], "stat": "cost.Wood", "factor": 0.8},
+    {"producers": ["siege_workshop"], "stat": "ticks", "factor": 0.85},
+    {"tags": ["SiegeWeapon"], "tier": 3, "stat": "hp", "factor": 1.15},
+    {"tags": ["SiegeWeapon"], "tier": 3, "stat": "attack.range", "factor": 1.1}
+  ],
+  "market_spread": 0.75,
+  "unique_units": {
+    "great_turkish_bombard": {
+      "name": "Great Turkish Bombard", "producer": "siege_workshop", "tier": 3,
+      "hp": 450, "speed": 1.6, "pop": 4, "cost": {"Metal": 50, "Gold": 45}, "ticks": 280,
+      "tags": ["SiegeWeapon", "Unique"], "deploy_ticks": 20,
+      "includes_civ_bonus": ["attack.range"],
+      "attack": {"base": 25, "range": 14.0, "cooldown": 55, "projectile": 18, "arc": 1.6,
+        "splash": 2.0, "damage_type": "siege", "exclusive_tags": ["Wall", "Building", "SiegeWeapon"],
+        "bonus": {"Wall": 120, "Building": 95, "SiegeWeapon": 20}}
+    },
+    "janissary": {
+      "name": "Janissary", "producer": "shooting_range", "tier": 2,
+      "hp": 190, "speed": 2.9, "pop": 1, "cost": {"Food": 20, "Gold": 15}, "ticks": 110,
+      "tags": ["HeavyShooter", "Organic", "Unique"],
+      "attack": {"base": 22, "range": 8.5, "cooldown": 22, "projectile": 30, "damage_type": "gunpowder",
+        "bonus": {"HeavyWarrior": 12, "HeavyCavalry": 12, "Building": -15}}
+    }
+  }
+}

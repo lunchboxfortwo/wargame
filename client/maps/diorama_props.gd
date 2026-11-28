@@ -31,7 +31,9 @@ func add_to(parent: Node3D) -> void:
 		batch.material_override = material
 		parent.add_child(batch)
 
-func _primitive(_shape: String) -> Mesh:
+func _primitive(shape: String) -> Mesh:
+	if shape == "box":
+		return BoxMesh.new()
 	var rock := SphereMesh.new()
 	rock.height = 1.0
 	rock.radial_segments = 7

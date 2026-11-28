@@ -40,11 +40,13 @@ func _ready() -> void:
 func sync(delta: float) -> void:
 	var world = game.world
 	for id in actors.keys():
-		if not world.actors.has(id):
+		if not world.actors.has(id) or world.actors[id].carrier != 0:
 			actors[id].root.queue_free()
 			actors.erase(id)
 	for id in world.actors:
 		var actor: Actor = world.actors[id]
+		if actor.carrier != 0 or actor.kind == "fish_shoal":
+			continue
 		if not actors.has(id):
 			_add_actor(actor)
 		var view: Dictionary = actors[id]
@@ -60,6 +62,12 @@ func sync(delta: float) -> void:
 				if not definition.has("projectile"):
 					model.position.z = 0.13
 			model.position.z = lerpf(model.position.z, 0.0, factor)
+			if actor.definition.has("deploy_ticks"):
+				var duration: float = actor.definition.deploy_ticks
+				var remaining := clampf(float(actor.deploy_end - world.tick) / duration, 0.0, 1.0)
+				var pose: float = {"packed": 0.0, "deploying": 1.0 - remaining,
+					"deployed": 1.0, "packing": remaining}[actor.deploy_state]
+				model.rotation.x = lerpf(model.rotation.x, -0.15 * pose, factor)
 		if actor.faction < 0:
 			continue
 		view.ring.visible = id in game.selected
@@ -82,7 +90,7 @@ func _add_actor(actor: Actor) -> void:
 	root.position = _actor_position(actor)
 	var model_id := actor.kind
 	if model_id == "keep":
-		model_id = ["teuton_keep", "viking_keep", "ottoman_keep", "japanese_keep"][actor.faction]
+		model_id = game.world.factions[actor.faction].civ.get("keep", "teuton_keep")
 	var model: Node3D = map.models.make(model_id, actor.faction)
 	root.add_child(model)
 	var size: Vector3 = map.models.dimensions(model_id)
@@ -192,7 +200,8 @@ func _show_event(event: Dictionary) -> void:
 			if not event.siege or not actors.has(event.source):
 				return
 			var view: Dictionary = actors[event.source]
-			var origin := view.model.find_child("ProjectileFX", true, false) as Node3D
+			var socket := "MuzzleFX" if event.kind == "great_turkish_bombard" else "ProjectileFX"
+			var origin := view.model.find_child(socket, true, false) as Node3D
 			var source: Node3D = view.root
 			var muzzle: Vector3 = origin.global_position if origin else source.global_position + Vector3.UP
 			_vfx.bombard_fire(muzzle + Vector3.UP * 0.24, view.model.global_basis.z)
@@ -202,7 +211,10 @@ func _show_event(event: Dictionary) -> void:
 			_vfx.impact_sparks(at + direction * 0.40, direction, event.siege)
 		"melee":
 			var at: Vector3 = map.ground_position(event.at) + Vector3.UP * 0.85
-			_vfx.impact_sparks(at, Vector3(-event.direction.x, 0.0, -event.direction.y), false)
+			var forward := Vector3(event.direction.x, 0.0, event.direction.y)
+			_vfx.impact_sparks(at, -forward, false)
+			if event.kind == "samurai":
+				_vfx.samurai_slash(at - forward * 0.48, forward)
 
 
 func _sync_projectiles(world) -> void:

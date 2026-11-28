@@ -31,6 +31,9 @@ run_godot --import
 run_godot --script res://tests/camera_math_test.gd
 run_godot --script res://tests/simulation_test.gd
 run_godot --script res://tests/match_input_test.gd
+run_godot --script res://tests/civilizations_test.gd
+run_godot --script res://tests/skirmish_flow_test.gd
+run_godot --script res://tests/skirmish_soak_test.gd
 run_godot --quit-after 2
 run_godot --export-debug Android "$tmp/unsigned.apk"
 
@@ -52,7 +55,17 @@ PYTHON
     --class-path "$sdk_tools/lib/apksigner.jar" "$root/tools/SignPlaytestApk.java" \
     "$tmp/aligned.apk" "$tmp/signed.apk"
 "$sdk_tools/zipalign" -c -P 16 4 "$tmp/signed.apk"
-"$sdk_tools/apksigner" verify --verbose "$tmp/signed.apk"
+signature=$("$sdk_tools/apksigner" verify --verbose "$tmp/signed.apk")
+printf '%s\n' "$signature"
+for scheme in v2 v3; do
+    if ! grep -E "^Verified using $scheme scheme .*: true$" <<<"$signature" >/dev/null; then
+        echo "Missing Android APK signature scheme $scheme." >&2
+        exit 1
+    fi
+done
+for civ in teutons vikings ottomans japanese; do
+    unzip -p "$tmp/signed.apk" "assets/data/civs/$civ.json" > /dev/null
+done
 badging=$("$sdk_tools/aapt2" dump badging "$tmp/signed.apk" 2> "$tmp/badging.log")
 if [[ -s "$tmp/badging.log" ]]; then
     cat "$tmp/badging.log" >&2

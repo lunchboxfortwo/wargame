@@ -11,6 +11,10 @@ var _islands: Array[Island] = []
 var _props := Props.new()
 var models := Models.new()
 var skirmish: Match
+var map_id := "archipelago_river"
+var map_name := "Archipelago River"
+var match_settings := {}
+var preview_only := false
 
 @onready var _camera := $DioramaCamera
 
@@ -20,7 +24,11 @@ func _ready() -> void:
 	_add_water()
 	_add_landmarks()
 	_props.add_to(self)
+	if preview_only:
+		_camera.show_overview()
+		return
 	skirmish = Match.new()
+	skirmish.settings = match_settings
 	skirmish.map = self
 	skirmish.camera = _camera
 	add_child(skirmish)
@@ -109,15 +117,19 @@ func _add_lighting() -> void:
 	sun.directional_shadow_split_1 = 0.58
 	add_child(sun)
 
-func _add_terrain() -> void:
-	_islands.assign([
+func _make_islands() -> Array[Island]:
+	return [
 		Island.new(Vector2(-33.5, -5), Vector2(25, 23), 0.12, 1.0, Vector2(0.98, 0.20)),
 		Island.new(Vector2(33, 6), Vector2(24.3, 22), 2.9, 1.18, Vector2(-0.99, -0.14), true),
 		Island.new(Vector2(-4, -29), Vector2(5.2, 3.5), 2.0, 0.32),
 		Island.new(Vector2(11, 30), Vector2(5.8, 4.1), 5.2, 0.39),
 		Island.new(Vector2(-55, 23), Vector2(5.5, 3.6), 3.2, 0.33),
 		Island.new(Vector2(51, -22), Vector2(4.2, 5.1), 1.2, 0.36),
-	])
+	]
+
+
+func _add_terrain() -> void:
+	_islands = _make_islands()
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for island in _islands:
