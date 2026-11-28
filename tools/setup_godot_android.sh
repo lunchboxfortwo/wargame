@@ -15,6 +15,7 @@ if [[ $(uname -s) != Linux || $(uname -m) != x86_64 ]]; then
     exit 1
 fi
 for executable in "$JAVA_HOME/bin/java" "$JAVA_HOME/bin/javac" \
+    "$ANDROID_HOME/platform-tools/adb" \
     "$ANDROID_HOME/build-tools/36.0.0/apksigner" \
     "$ANDROID_HOME/build-tools/36.0.0/zipalign" \
     "$ANDROID_HOME/build-tools/36.0.0/aapt2"; do

@@ -10,7 +10,7 @@ The Node.js lobby server lives in `server/`. See [the lobby protocol](server/PRO
 
 Download `wargame-android-playtest` from a successful **Verify Wargame** pull request run and unzip it. Open `wargame-debug.apk` on your Android device to install it. Each playtest build uses a fresh signing key, so uninstall a previously installed playtest build before installing a different one.
 
-To build on Linux, install OpenJDK 17, Python 3, and Android SDK Build Tools 36.0.0. Set `ANDROID_HOME` and `JAVA_HOME` to those installations, then run:
+To build on Linux, install OpenJDK 17, Python 3, Android SDK Platform-Tools, and Build Tools 36.0.0. Set `ANDROID_HOME` and `JAVA_HOME` to those installations, then run:
 
 ```bash
 bash tools/build_android_apk.sh
