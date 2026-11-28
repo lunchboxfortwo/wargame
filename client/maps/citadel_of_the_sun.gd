@@ -1,0 +1,60 @@
+extends "res://maps/strategic_terrain.gd"
+
+func _init() -> void:
+	map_id = "citadel_of_the_sun"
+	map_name = "Citadel of the Sun"
+
+
+func _ready() -> void:
+	if not preview_only:
+		models.colors[2] = Color("#a554b5")
+	super._ready()
+
+
+func _shore_distance(point: Vector2) -> float:
+	return 1.5 * (1.0 - Vector2(point.x * 0.53, point.y).length() / 37.0) + 4.1 		+ 0.5 * cos(point.x * 0.12 + point.y * 0.22)
+
+
+func _hill_radius(point: Vector2) -> float:
+	var at := point.abs()
+	return maxf(maxf(at.x, at.y), (at.x + at.y) / 1.53)
+
+
+func _height_at(point: Vector2) -> float:
+	var radius := _hill_radius(point)
+	var flat := super._height_at(point)
+	var terrace := 1.8 * (1.0 - smoothstep(17.0, 23.0, radius))
+	terrace += 3.85 * (1.0 - smoothstep(11.0, 14.4, radius))
+	var axis := minf(absf(point.x), absf(point.y))
+	var ramp := 5.65 * (1.0 - smoothstep(10.8, 23.0, radius))
+	var blend := (1.0 - smoothstep(2.4, 6.0, axis))
+	var mesa := 2.5 * (1.0 - smoothstep(1.0, 7.8, Vector2(absf(point.x) - 29.0, absf(point.y) - 28.0).length()))
+	return flat + lerpf(terrace, ramp, blend) + mesa
+
+
+func walkable(cell: Vector2i, naval: bool, placement: bool) -> bool:
+	return not naval and super.walkable(cell, false, placement)
+
+
+func tower_ramp(cell: Vector2i) -> bool:
+	return _hill_radius(Vector2(cell)) > 10.0 and _hill_radius(Vector2(cell)) < 21.0 		and mini(abs(cell.x), abs(cell.y)) < 3
+
+
+func _terrain_color(point: Vector2, height: float, grade: float) -> Color:
+	var radius := _hill_radius(point)
+	if radius < 10.0:
+		return Color("#d5b587").lerp(Color("#a48560"), 0.16 + sin(point.x * 0.5) * 0.12)
+	if height > 3.0 or grade > 0.21:
+		return Color("#c69c70").lerp(Color("#94654d"), smoothstep(0.13, 0.6, grade))
+	return Color("#b0a065").lerp(Color("#dbba81"), 0.53 + sin(point.x * 0.23 + point.y * 0.12) * 0.27)
+
+
+func _add_landmarks() -> void:
+	for axis in [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]:
+		for step in range(12, 21):
+			for side in [-1, 1]:
+				var across: Vector2 = Vector2(-axis.y, axis.x) * side
+				var point: Vector2 = axis * step + across * 2.7
+				_rock(point, Vector3(0.64, 0.44, 0.73), Color("#bf9d73"), side * step)
+	for point in [Vector2(-12, -10), Vector2(12, -10), Vector2(-12, 10), Vector2(12, 10)]:
+		_rock(point, Vector3(1.7, 1.22, 1.8), Color("#b18865"))

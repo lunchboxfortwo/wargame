@@ -55,6 +55,8 @@ func _process(delta: float) -> void:
 	if _preview_dragging:
 		_update_plan()
 	battle.sync(delta)
+	if not world.beacons.is_empty():
+		map.refresh_beacons(world.beacons)
 	hud.refresh()
 	if world.match_result != -1:
 		_ended = true

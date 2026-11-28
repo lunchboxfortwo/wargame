@@ -1,6 +1,9 @@
 export const MAPS = {
   archipelago_river: { name: 'Archipelago River', width: 96, height: 64 },
   twin_castles: { name: 'Twin Castles', width: 80, height: 80 },
+  frostfjord_crossing: { name: 'Frostfjord Crossing', width: 96, height: 76 },
+  three_beacons: { name: 'Three Beacons', width: 96, height: 76 },
+  citadel_of_the_sun: { name: 'Citadel of the Sun', width: 96, height: 76 },
 };
 
 const STATS = {

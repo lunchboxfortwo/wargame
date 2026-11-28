@@ -120,6 +120,8 @@ func step(world) -> void:
 	var enemy := _enemy_keep(world)
 	if not enemy:
 		return
+	if not world.beacons.is_empty() and army.size() >= 5:
+		_contest_beacons(world, army, garrison)
 	if world.tick >= next_wave and army.size() >= (6 if difficulty == 0 else 5):
 		waves += 1
 		next_wave = world.tick + [530, 385, 280][difficulty]
@@ -148,6 +150,22 @@ func step(world) -> void:
 		elif unit.order == "attack" and not world.actors.has(unit.target):
 			world.order_units(faction, [unit.id], "attack", enemy.position, enemy.id)
 
+
+func _contest_beacons(world, army: Array[Actor], garrison: Array[int]) -> void:
+	var objectives: Array[Dictionary] = []
+	for beacon: Dictionary in world.beacons:
+		if beacon.owner != faction:
+			objectives.append(beacon)
+	if objectives.is_empty():
+		return
+	var assigned := 0
+	for unit in army:
+		if unit.id in garrison or unit.tags.has("SiegeWeapon") or unit.order != "idle":
+			continue
+		var at: Vector2 = objectives[assigned % objectives.size()].position + Vector2(-direction * 2, 0)
+		if unit.position.distance_to(at) > 0.5:
+			world.order_units(faction, [unit.id], "attack_move", at)
+		assigned += 1
 
 
 func _has_training_budget(state: Dictionary, cost: Dictionary, tower_budget: Dictionary) -> bool:

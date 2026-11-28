@@ -46,6 +46,7 @@ run_godot --script res://tests/civilizations_test.gd
 run_godot --script res://tests/defense_towers_test.gd
 run_godot --script res://tests/skirmish_flow_test.gd
 run_godot --script res://tests/skirmish_soak_test.gd
+run_godot --script res://tests/strategic_maps_test.gd
 run_godot --script res://tests/audio_sfx_test.gd
 
 npm --prefix "$root/server" ci --ignore-scripts
