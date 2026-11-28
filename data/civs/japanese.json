@@ -7,10 +7,19 @@
     {"producers": ["barracks"], "stat": "attack.cooldown", "factor": 0.8},
     {"kinds": ["fishing_boat"], "stat": "gather_rate", "factor": 1.25},
     {"kinds": ["storage", "shipyard"], "stat": "cost.Wood", "factor": 0.75},
-    {"kinds": ["wooden_wall_tower", "stone_wall_tower"], "stat": "attack.cooldown", "factor": 0.85}
+    {"kinds": ["wooden_wall_tower", "stone_wall_tower", "japanese_tower"], "stat": "attack.cooldown", "factor": 0.85}
   ],
   "repair_price": 0.55,
   "disabled_units": ["heavy_knight", "bombard"],
+  "unique_buildings": {
+    "japanese_tower": {
+      "name": "Yagura Tower", "tier": 2, "hp": 820, "cost": {"Wood": 55, "Gold": 25}, "limit": 6,
+      "radius": 1, "tags": ["Building", "Tower"], "tower": true,
+      "includes_civ_bonus": ["attack.cooldown"],
+      "attack": {"base": 10, "range": 9.8, "cooldown": 9.5, "projectile": 20, "damage_type": "tower",
+        "bonus": {"LightShooter": 5, "LightWarrior": 5, "Ship": 5}}
+    }
+  },
   "unique_units": {
     "samurai": {
       "name": "Samurai", "producer": "barracks", "tier": 2,

@@ -204,7 +204,7 @@ class Model:
     def spawn(self, name):
         obj = self.mesh_object(name)
         for child_name, model, pivot in self.children:
-            child = model.mesh_object(child_name)
+            child = model.spawn(child_name)
             child.parent = obj
             child.location = pivot
             for vertex in child.data.vertices:
@@ -709,7 +709,7 @@ def dragon(m, x, y, z, facing, scale, body="CutWood"):
         m.box(point(side * .125, .21, .606), (.045 * scale, .083 * scale, .045 * scale), "Gold")
 
 
-def round_shield(m, center, radius, color=FACTION, axis="y"):
+def round_shield(m, center, radius, color=FACTION, axis="y", sides=8):
     x, y, z = center
 
     def disk(start, end, span, name, sides):
@@ -719,8 +719,8 @@ def round_shield(m, center, radius, color=FACTION, axis="y"):
             a, b = (x - start, y, z), (x - end, y, z)
         m.beam(a, b, span, name, sides)
 
-    disk(.018, -.040, radius, "Timber", 8)
-    disk(-.041, -.054, radius * .91, color, 8)
+    disk(.018, -.040, radius, "Timber", sides)
+    disk(-.041, -.054, radius * .91, color, sides)
     disk(-.053, -.104, radius * .25, "Bronze", 5)
 
 
@@ -859,6 +859,143 @@ def shield(m, x, y, z, width=.51, height=.71, tower_shape=False):
         m.box((x, y - .08, z + .053), (width * .55, .033, .075), "Linen")
     else:
         m.beam((x, y - .067, z + .065), (x, y - .11, z + .065), .087, "Bronze", 6)
+
+
+def teuton_tower(m):
+    stone_foundation(m, 0, 0, 0, 2.63, 2.55, .31)
+    m.loft((0, 0, .29), [(0, 2.26, 2.22), (2.27, 2.13, 2.10)], "Ashlar", .13)
+    for side in (-1, 1):
+        for i in range(3):
+            z = .53 + i * .69
+            edge = 1.117 - .035 * i
+            for j in range(3):
+                x = (j - 1) * .55 + .09 * (-1) ** i
+                shade = ["Granite", "Ashlar", "StoneLight"][(i + 2 * j) % 3]
+                m.box((x, side * edge, z), (.52, .065, .15), shade)
+                m.box((side * edge, x, z), (.065, .52, .15), shade)
+    door(m, 0, -1.12, .31, .55, .84, "Granite")
+    arc(m, (0, -1.205, 1.15), .37, .27, 0, math.pi, 7, "StoneLight", .09)
+    for x in (-.62, .62):
+        shield(m, x, -1.12, 1.79, .47, .58, tower_shape=True)
+    m.loft((0, 0, 2.44), [(0, 2.15, 2.14), (.18, 2.55, 2.48), (.34, 2.55, 2.48)],
+           "Granite", .09)
+    for side in (-1, 1):
+        for offset in (-.92, 0, .92):
+            m.box((offset, side * 1.10, 2.85), (.33, .27, .37), "StoneLight")
+            m.box((side * 1.14, offset, 2.85), (.27, .33, .37), "Ashlar")
+    m.loft((0, 0, 2.74), [(0, 1.29, 1.20), (.57, 1.19, 1.10)], "Mortar", .14)
+    m.lathe((0, 0, 3.28), [(0, .89), (.38, .65), (.85, .36), (1.44, .037)],
+            "Slate", 8, math.pi / 8)
+    m.lathe((0, 0, 3.27), [(0, .90), (.075, .90), (.106, .86)], "SlateLight", 8, math.pi / 8)
+    m.beam((0, 0, 4.61), (0, 0, 5.25), .032, "Bronze", 5)
+    m.along_y(-.028, .028, [(0, 4.83), (.77, 5.06), (0, 5.20)], FACTION)
+    m.sockets.update(DamageFX=(.68, -.73, 2.94), ProjectileFX=(0, 0, 3.09))
+
+
+def viking_tower(m):
+    for x in (-.88, .88):
+        for y in (-.79, .79):
+            m.box((x, y, .135), (.52, .51, .27), "Granite", .14)
+            m.beam((x * 1.11, y * 1.14, .18), (x, y, 2.39), .20, "Timber", 6, .13)
+    for side in (-1, 1):
+        m.beam((-.90, side * .82, .67), (.90, side * .82, 1.96), .085, "Oak", 5)
+        m.beam((.90, side * .82, .67), (-.90, side * .82, 1.96), .085, "Oak", 5)
+        m.beam((side * .91, -.79, .65), (side * .91, .79, 1.96), .085, "Oak", 5)
+    for i in range(6):
+        m.box((-.58, -.78 - .069 * i, 1.90 - .29 * i), (.38, .075, .084), "CutWood")
+    for x in (-.81, -.35):
+        m.beam((x, -1.20, .26), (x, -.71, 2.16), .060, "Timber", 5)
+    m.loft((0, 0, 2.09), [(0, 1.89, 1.69), (.18, 2.41, 2.18), (.32, 2.41, 2.18)],
+           "Timber", .05)
+    for y in (-1.05, 1.05):
+        m.box((0, y, 2.57), (2.35, .11, .48), "Oak")
+        m.box((0, y, 2.82), (2.42, .17, .09), "CutWood")
+    for x in (-1.14, 1.14):
+        m.box((x, 0, 2.57), (.12, 2.18, .48), "Oak")
+    for x in (-.68, 0, .68):
+        round_shield(m, (x, -1.125, 2.58), .25, sides=6)
+    round_shield(m, (1.22, -.28, 2.58), .28, axis="x", sides=6)
+    for x in (-.84, .84):
+        for y in (-.26, .96):
+            m.beam((x, y, 2.42), (x, y, 3.62), .095, "Timber", 5)
+    roof(m, 0, .37, 3.50, 2.58, 1.61, 1.02, "Timber", "CutWood")
+    for y, facing in ((-.46, -1), (1.20, 1)):
+        dragon(m, 0, y, 4.36, facing, .74)
+    m.lathe((.42, -.66, 2.38), [(0, .13), (.31, .12), (.37, .18)], "Timber", 7)
+    m.lathe((.42, -.66, 2.73), [(0, .18), (.17, .31), (.22, .32)], "Bronze", 8)
+    m.lathe((.42, -.66, 2.942), [(0, .24), (.034, .24)], "Vermilion", 7)
+    m.sockets.update(DamageFX=(-.81, -.29, 3.35), ProjectileFX=(0, 0, 3.12),
+                     BeaconFX=(.42, -.66, 2.98))
+
+
+def ottoman_tower(m):
+    phase = math.pi / 8
+    m.lathe((0, 0, 0), [(0, 1.31), (.21, 1.31), (.37, 1.16)], "Sand", 8, phase)
+    m.lathe((0, 0, .32), [(0, 1.17), (2.20, 1.11)], "Limestone", 8, phase)
+    for level in (.56, .99, 1.43, 1.86):
+        m.lathe((0, 0, level), [(0, 1.18), (.048, 1.18)], "Plaster", 8, phase, caps=False)
+    m.lathe((0, 0, 2.48), [(0, 1.14), (.16, 1.31), (.28, 1.31)], "Limestone", 8, phase)
+    door(m, 0, -1.055, .35, .57, .88, "Bronze")
+    arc(m, (0, -1.13, 1.22), .42, .32, 0, math.pi, 8, "Plaster", .11)
+    m.faction_sign(0, -1.103, 1.90, .66, .89, "crescent")
+    for side in (-1, 1):
+        m.box((side * 1.05, 0, 1.70), (.095, .19, .42), "Shadow")
+    for i in range(8):
+        a = phase + TAU * i / 8
+        x, y = math.cos(a), math.sin(a)
+        m.lathe((x, y, 2.74), [(0, .135), (.93, .105)],
+                "Limestone", 6)
+    m.lathe((0, 0, 3.66), [(0, 1.21), (.15, 1.34), (.26, 1.31), (.34, 1.19)],
+            "Bronze", 12)
+    m.lathe((0, 0, 3.96), [(0, 1.19), (.18, 1.19), (.43, 1.07), (.67, .87),
+                           (.88, .63), (1.02, .36), (1.13, .11)], "Patina", 12)
+    for i in range(6):
+        a = i * TAU / 6
+        for lo, hi in (((.14, 1.201), (.48, 1.045)), ((.48, 1.045), (.88, .645))):
+            m.beam((lo[1] * math.cos(a), lo[1] * math.sin(a), 3.96 + lo[0]),
+                   (hi[1] * math.cos(a), hi[1] * math.sin(a), 3.96 + hi[0]),
+                   .022, "PatinaLight", 3)
+    m.beam((0, 0, 5.07), (0, 0, 5.37), .066, "Gold", 7, .027)
+    arc(m, (0, 0, 5.47), .20, .139, math.pi * .32, math.pi * 1.68, 8, "Gold", .046)
+    turret = Model()
+    turret.lathe((0, 0, 2.75), [(0, .41), (.19, .37), (.32, .31)], "Granite", 8)
+    turret.beam((0, .28, 3.17), (0, -1.45, 3.27), .215, "Bronze", 9, .153)
+    turret.beam((0, -1.34, 3.265), (0, -1.48, 3.27), .207, "Bronze", 9)
+    turret.beam((0, -1.48, 3.27), (0, -1.49, 3.27), .13, "Shadow", 9)
+    turret.sockets["MuzzleFX"] = (0, -1.52, .52)
+    m.children.append(("Turret", turret, (0, 0, 2.75)))
+    m.sockets["DamageFX"] = (.71, -.62, 3.52)
+
+
+def japanese_tower(m):
+    m.loft((0, 0, 0), [(0, 2.81, 2.72), (.24, 2.72, 2.61), (1.11, 1.97, 1.90)],
+           "Granite", .13)
+    for i in range(3):
+        edge = 1.32 - .095 * i
+        for j in range(3):
+            shade = ["StoneLight", "Ashlar", "Basalt"][(2 * i + j) % 3]
+            at = (j - 1) * .54 + .12 * (-1) ** i
+            m.box((at, -edge, .23 + .216 * i), (.49, .09, .16), shade)
+            m.box((edge, at, .23 + .216 * i), (.09, .49, .16), shade)
+    for level, w, d, h in ((1.09, 1.94, 1.87, 1.31), (2.92, 1.55, 1.53, 1.05)):
+        m.box((0, 0, level + h * .5), (w, d, h), "Plaster")
+        for side in (-1, 1):
+            m.box((side * w / 2, 0, level + .11), (.10, d, .20), "Timber")
+            m.box((0, side * d / 2, level + .11), (w, .10, .20), "Timber")
+            for y in (-d / 2, d / 2):
+                m.box((side * w / 2, y, level + h / 2), (.125, .125, h), "Timber")
+            window(m, side * w * .23, -d / 2, level + h * .68, .18, .24)
+        m.box((w / 2, 0, level + h * .65), (.052, .38, .22), "Shadow")
+        japanese_roof(m, level + h - .08, w + .69, d + .62, .60)
+    roof(m, 0, 0, 4.47, 1.20, 1.14, .34, "Slate", "SlateLight")
+    for y in (-.63, .63):
+        m.beam((0, y, 4.77), (0, y * 1.25, 4.99), .071, "Gold", 5, .025)
+    door(m, 0, -.948, 1.14, .46, .66)
+    for step in range(5):
+        m.box((0, -1.12 - .17 * step, 1.01 - .205 * step), (.64, .26, .22), "Ashlar")
+    m.faction_sign(-.63, -.985, 1.66, .40, .72)
+    m.faction_sign(.56, -.81, 3.27, .34, .61)
+    m.sockets.update(DamageFX=(.72, -.45, 3.91), ProjectileFX=(0, 0, 3.63))
 
 
 def sword(m, hand, tip, broad=False, katana=False):
@@ -1299,15 +1436,19 @@ def roster():
     for key in ("fishing_boat", "war_galley", "transport_ship"):
         yield spec(key, key.replace("_", " ").title(), "ships", boat, key)
     yield spec("teuton_keep", "Ashlar Keep", "buildings", teuton_keep, civ="teutons")
+    yield spec("teuton_tower", "Bastion Tower", "buildings", teuton_tower, civ="teutons")
     yield spec("teutonic_knight", "Teutonic Knight", "units", infantry, "teutonic_knight", civ="teutons")
     yield spec("ironclad_ram", "Ironclad Ram", "siege", ram, True, civ="teutons")
     yield spec("viking_keep", "Longhouse Keep", "buildings", viking_keep, civ="vikings")
+    yield spec("viking_tower", "Timber Watchtower", "buildings", viking_tower, civ="vikings")
     yield spec("viking_longboat", "Viking Longboat", "ships", boat, "viking_longboat", civ="vikings")
     yield spec("huskarl", "Huskarl", "units", infantry, "huskarl", civ="vikings")
     yield spec("ottoman_keep", "Domed Keep", "buildings", ottoman_keep, civ="ottomans")
+    yield spec("ottoman_tower", "Bombard Tower", "buildings", ottoman_tower, civ="ottomans")
     yield spec("great_turkish_bombard", "Great Turkish Bombard", "siege", bombard, civ="ottomans")
     yield spec("janissary", "Janissary", "units", infantry, "janissary", civ="ottomans")
     yield spec("japanese_keep", "Tenshu Castle", "buildings", japanese_keep, civ="japanese")
+    yield spec("japanese_tower", "Yagura Tower", "buildings", japanese_tower, civ="japanese")
     yield spec("samurai", "Samurai", "units", infantry, "samurai", civ="japanese")
     yield spec("yumi_archer", "Yumi Archer", "units", infantry, "yumi_archer", civ="japanese")
 
@@ -1401,7 +1542,7 @@ def export_models(models, output):
             "bytes": size, "surfaces": surfaces,
             "faction_material": FACTION if FACTION in materials else None,
             "size_xyz": [round(max(bounds[i]) - min(bounds[i]), 3) for i in (0, 2, 1)],
-            "nodes": sorted(obj.name for obj in root.children),
+            "nodes": sorted(obj.name for obj in root.children_recursive),
         }
         manifest["models"].append(record)
         print(f"MODEL {key:26s} {triangles:4d} tris {size:6d} bytes", flush=True)
