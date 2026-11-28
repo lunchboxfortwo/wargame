@@ -1,5 +1,6 @@
 extends SceneTree
 
+const TWIN_CASTLES := preload("res://maps/twin_castles.tscn")
 const MAP := preload("res://maps/archipelago_river.tscn")
 
 var _map
@@ -16,6 +17,8 @@ func _run() -> void:
 	root.add_child(_map)
 	_game = _map.skirmish
 	await process_frame
+	_game.set_process(false)
+	_game.camera.set_process(false)
 	_check(_map.models.entries.size() == 49, "The model manifest did not load the full roster.")
 	for key in _map.models.entries:
 		var model = _map.models.make(key)
@@ -33,15 +36,16 @@ func _run() -> void:
 	_check(_game.selected.size() == 2 and _game.selection_is_same_kind(), "Double touch did not select the visible unit type.")
 
 	var camera_position: Vector3 = _game.camera.position
-	_game.toggle_box()
 	var start := target - Vector2(28, 46)
 	var end := target + Vector2(82, 38)
 	_touch(start, true)
 	_motion(start, end)
 	_check(_game.overlay.marquee.has_area(), "Box select did not show the drag marquee.")
 	_touch(end, false)
-	_check(not _game.box_mode and not _game.selected.is_empty() and _game.camera.position.is_equal_approx(camera_position),
-		"Box drag moved the camera, selected no units, or stayed armed.")
+	_check(not _game.overlay.marquee.has_area() and not _game.selected.is_empty()
+		and _game.camera.position.is_equal_approx(camera_position),
+		"Box drag moved the camera, selected no units, or left the marquee visible.")
+	_camera_gestures()
 
 	_game.select_idle()
 	_check(_game.primary_actor().kind == "peasant", "Idle Worker did not select a Peasant.")
@@ -69,8 +73,18 @@ func _run() -> void:
 	_game.train("spearman")
 	_check(barracks.queue.size() == 1 and _game.hud._ring.visible, "Training queue and progress ring did not update together.")
 
+	_map.free()
+	for scene in [MAP, TWIN_CASTLES]:
+		_map = scene.instantiate()
+		_map.match_settings = {"player": "ottomans", "opponent": "teutons", "difficulty": 1}
+		root.add_child(_map)
+		_game = _map.skirmish
+		_game.set_process(false)
+		_game.camera.set_process(false)
+		_target_orders()
+		_map.free()
 	if _failures == 0:
-		print("Match checks passed (models, tap, double-tap, box drag, wall placement, crossing, training HUD).")
+		print("Match checks passed (direct drag, pan, pinch, twist, proximity orders, walls, crossing, training HUD).")
 	quit(1 if _failures else 0)
 
 
@@ -84,15 +98,126 @@ func _project(at: Vector2) -> Vector2:
 	return _game.camera.unproject_position(_map.ground_position(at))
 
 
-func _touch(at: Vector2, pressed: bool) -> void:
+func _touch(at: Vector2, pressed: bool, index := 0) -> void:
 	var event := InputEventScreenTouch.new()
+	event.index = index
 	event.position = at
 	event.pressed = pressed
 	root.push_input(event, true)
 
 
-func _motion(from: Vector2, to: Vector2) -> void:
+func _motion(from: Vector2, to: Vector2, index := 0) -> void:
 	var event := InputEventScreenDrag.new()
+	event.index = index
 	event.position = to
 	event.relative = to - from
 	root.push_input(event, true)
+
+
+func _camera_gestures() -> void:
+	var camera = _game.camera
+	var focused: Vector2 = camera._target
+	var span: float = camera._target_span
+	var yaw: float = camera._target_yaw
+	var first := Vector2(470, 280)
+	var second := Vector2(650, 300)
+	_touch(first, true)
+	_motion(first, first + Vector2(22, 32))
+	_check(_game.overlay.marquee.has_area(), "First finger did not begin selection.")
+	first += Vector2(22, 32)
+	_touch(second, true, 1)
+	_check(not _game.overlay.marquee.has_area(), "Second finger did not cancel selection.")
+	_motion(first, first + Vector2(-48, 41))
+	_motion(second, second + Vector2(31, -12), 1)
+	_touch(first + Vector2(-48, 41), false)
+	_touch(second + Vector2(31, -12), false, 1)
+	_check(not camera._target.is_equal_approx(focused) and not is_equal_approx(camera._target_span, span)
+		and not is_equal_approx(camera._target_yaw, yaw), "Two-finger gesture did not pan, pinch and twist.")
+	_game.toggle_pan()
+	focused = camera._target
+	_touch(first, true)
+	_motion(first, first + Vector2(80, 0))
+	_touch(first + Vector2(80, 0), false)
+	_check(not camera._target.is_equal_approx(focused) and not _game.overlay.marquee.has_area(), "One-handed Pan did not pan.")
+	_mouse_button(first, MOUSE_BUTTON_LEFT, true)
+	_mouse_motion(first, first + Vector2(80, 50))
+	_check(_game.overlay.marquee.has_area(), "Left mouse drag did not select with Pan enabled.")
+	_mouse_button(first + Vector2(80, 50), MOUSE_BUTTON_LEFT, false)
+	focused = camera._target
+	_mouse_button(first, MOUSE_BUTTON_RIGHT, true)
+	_mouse_motion(first, first + Vector2(90, 0))
+	_mouse_button(first + Vector2(90, 0), MOUSE_BUTTON_RIGHT, false)
+	_check(not camera._target.is_equal_approx(focused), "Right mouse drag did not pan.")
+	_game.toggle_pan()
+	camera.frame(Vector2(-31, -2), 31.0, true)
+
+
+func _mouse_button(at: Vector2, button: MouseButton, down: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.position = at
+	event.button_index = button
+	event.pressed = down
+	root.push_input(event, true)
+
+
+func _mouse_motion(from: Vector2, to: Vector2) -> void:
+	var event := InputEventMouseMotion.new()
+	event.position = to
+	event.relative = to - from
+	root.push_input(event, true)
+
+
+func _target_orders() -> void:
+	var worker = _game._actor_of_kind("peasant", 0, true)
+	for kind in ["oak_tree", "metal_ore", "gold_ore", "wheat_farm"]:
+		var source
+		for actor in _game.world.actors.values():
+			if actor.kind == kind and actor.position.x < 0.0:
+				source = actor
+				break
+		_check(source != null, "Missing harvestable " + kind)
+		if not source:
+			continue
+		_game._select([worker.id])
+		_game.camera.frame(source.position, 18.0, true)
+		var target := _beside(source)
+		_touch(target, true)
+		_touch(target, false)
+		_check(worker.order == "gather" and worker.source == source.id,
+			"Nearby tap did not snap to %s on %s." % [kind, _map.map_name])
+	var enemy = _game._actor_of_kind("spearman", 1)
+	var scout = _game.world.spawn("spearman", 0, enemy.position + Vector2(-3, 0))
+	_game.battle.sync(0.0)
+	_game.camera.frame(enemy.position, 18.0, true)
+	var at: Vector2 = _game.screen_center(scout.id)
+	var start := at - Vector2(17, 17)
+	var end := at + Vector2(17, 17)
+	_touch(start, true)
+	_motion(start, end)
+	_touch(end, false)
+	_check(scout.id in _game.selected, "Direct drag did not select the attacker.")
+	var target := _beside(enemy)
+	_touch(target, true)
+	_touch(target, false)
+	_check(scout.order == "attack" and scout.target == enemy.id,
+		"Drag selection did not attack a nearby enemy on " + _map.map_name)
+
+
+func _beside(actor) -> Vector2:
+	for angle in 16:
+		var offset := Vector2.from_angle(TAU * angle / 16.0) * (1.4 + float(actor.radius()))
+		var point := _project(actor.position + offset)
+		if _game._pick_actor(point) != null:
+			continue
+		var ground: Vector2 = _map.pick_ground(point)
+		var distance: float = actor.position.distance_to(ground)
+		var clear := true
+		for other in _game.world.actors.values():
+			var competing: bool = other.faction == 1 if actor.faction == 1 else not other.resource.is_empty() and other.faction != 1
+			if other != actor and competing and other.position.distance_to(ground) - other.radius() < distance - actor.radius():
+				clear = false
+				break
+		if clear:
+			return point
+	_check(false, "Could not find a nearby miss for " + actor.kind)
+	return _game.screen_center(actor.id)

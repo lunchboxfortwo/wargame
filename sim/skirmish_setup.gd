@@ -16,6 +16,7 @@ static func seed(world: World, map_id: String, civs: Array, difficulty: int, bot
 		_base(world, faction, keep_at, side)
 		if map_id == "twin_castles":
 			_fortify_plateau(world, faction, Vector2i(keep_at), side)
+		add_resource_clusters(world, keep_at, side)
 		if faction == 1 or both_ai:
 			world.controllers.append(AI.new(faction, 1 - faction, difficulty, keep_at, side))
 	if map_id == "archipelago_river":
@@ -49,6 +50,20 @@ static func _base(world: World, faction: int, center: Vector2, side: int) -> voi
 	for offset in [Vector2(6, 3), Vector2(8, 3)]:
 		world.spawn("spearman", faction, center + offset * side)
 	world.spawn("archer", faction, center + Vector2(9, 5) * side)
+
+
+static func add_resource_clusters(world: World, center: Vector2, side: int) -> void:
+	for entry in [
+		["pine_tree", Vector2(-11, -5), "Wood", 550],
+		["oak_tree", Vector2(-10, -8), "Wood", 500],
+		["pine_tree", Vector2(-12, 5), "Wood", 550],
+		["pine_tree", Vector2(-12, 8), "Wood", 550],
+		["gold_ore", Vector2(-4, -7), "Gold", 450],
+		["metal_ore", Vector2(7, 9), "Metal", 450],
+	]:
+		var cell := Vector2i(center + Vector2(entry[1]) * side)
+		if world.grid.traversable(cell, false, true) and not world.grid.occupied.has(cell) and not world._unit_at(cell):
+			world.add_source(entry[0], Vector2(cell), entry[2], entry[3])
 
 
 static func _fortify_plateau(world: World, faction: int, center: Vector2i, side: int) -> void:

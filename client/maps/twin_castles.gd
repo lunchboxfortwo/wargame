@@ -12,8 +12,8 @@ func _init() -> void:
 
 func _make_islands() -> Array[Island]:
 	return [
-		Island.new(Vector2(-34, -3), Vector2(29.0, 37.0), 0.40, 1.30, Vector2.RIGHT),
-		Island.new(Vector2(34, 4), Vector2(29.0, 38.0), 2.88, 1.35, Vector2.LEFT, true),
+		_main_island(Vector2(-34, -3), Vector2(29, 37), 0.40, 1.30, -12.0),
+		_main_island(Vector2(34, 4), Vector2(29, 38), 2.88, 1.35, 12.0),
 	]
 
 
@@ -28,7 +28,7 @@ func ground_height(point: Vector2) -> float:
 
 func walkable(cell: Vector2i, naval: bool, placement: bool) -> bool:
 	if _on_bridge(Vector2(cell)):
-		return not naval and not placement
+		return not placement and not naval and absf(float(cell.y) - _ford_z(cell.x)) < 2.0
 	return super.walkable(cell, naval, placement)
 
 
@@ -44,9 +44,7 @@ func _add_landmarks() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 41841
 	for index in _islands.size():
-		var direction := 1.0 if index == 0 else -1.0
-		_add_path(_islands[index], direction, rng)
-		_scatter(_islands[index], rng, direction, 104, true)
+		_add_path(_islands[index], -12.0 if index == 0 else 12.0, rng)
 	for x in range(-11, 12):
 		var color := Color("#baaa8a").lightened(rng.randf_range(-0.06, 0.06))
 		var at := Vector3(x, DECK_HEIGHT - 0.24, 1.0)

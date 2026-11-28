@@ -34,7 +34,9 @@ var _mouse_left := false
 var _start := Vector2.ZERO
 var _is_drag := false
 var _capture := false
-var gesture_mode := false
+var _multitouch := false
+var placement_mode := false
+var pan_mode := false
 
 static func zoom_span(span: float, old_distance: float, new_distance: float) -> float:
 	if old_distance <= 1.0 or new_distance <= 1.0:
@@ -106,16 +108,14 @@ func _apply_pose() -> void:
 	look_at(focus)
 
 func _input(event: InputEvent) -> void:
-	# Once a gesture starts on the map, it owns the finger across the HUD.
+	# A map gesture keeps its fingers when they cross the HUD.
 	if event is InputEventScreenTouch and not event.pressed and _touches.has(event.index):
-		if _capture and event.index == _pair[0]:
-			drag_finished.emit(event.position, event.canceled)
-			_capture = false
-		elif _touches.size() == 1 and not _is_drag and not event.canceled:
-			tapped.emit(event.position)
+		if _touches.size() == 1 and not _multitouch:
+			_finish(event.position, event.canceled)
 		_touches.erase(event.index)
 		if _touches.is_empty():
 			_pair.clear()
+			_multitouch = false
 			if event.canceled or Time.get_ticks_msec() - _last_drag_ms > 95:
 				_velocity = Vector2.ZERO
 		elif _pair.has(event.index):
@@ -125,61 +125,54 @@ func _input(event: InputEvent) -> void:
 		var previous: Vector2 = _touches[event.index]
 		var old_pair := _pair_positions()
 		_touches[event.index] = event.position
-		if _capture:
-			if event.index == _pair[0]:
-				drag_updated.emit(event.position)
-		elif _pair.size() > 1 and _pair.has(event.index):
+		if _pair.size() > 1 and _pair.has(event.index):
 			_pinch(old_pair, _pair_positions())
-		elif _pair.size() == 1:
-			if _is_drag:
-				_pan(event.position - previous, true)
-			elif event.position.distance_to(_start) > TAP_SLOP:
-				_is_drag = true
-				_pan(event.position - _start, true)
+		elif not _multitouch:
+			_drag(event.position, event.position - previous, pan_mode and not placement_mode)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION:
-		if event.button_index == MOUSE_BUTTON_RIGHT and not event.pressed:
+		if event.button_index == MOUSE_BUTTON_RIGHT and not event.pressed and _mouse_pan:
 			_mouse_pan = false
+			get_viewport().set_input_as_handled()
 		elif event.button_index == MOUSE_BUTTON_LEFT and not event.pressed and _mouse_left:
 			_mouse_left = false
-			if _capture:
-				_capture = false
-				drag_finished.emit(event.position, false)
-			elif event.position.distance_to(_start) <= TAP_SLOP:
-				tapped.emit(event.position)
+			_finish(event.position, false)
 			get_viewport().set_input_as_handled()
-	elif event is InputEventMouseMotion and _mouse_left and _capture:
-		drag_updated.emit(event.position)
-		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION:
+		if _mouse_left:
+			_drag(event.position, event.relative, false)
+			get_viewport().set_input_as_handled()
+		elif _mouse_pan:
+			_pan(event.relative, false)
+			get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch and event.pressed:
-		if _capture:
-			return
 		if _touches.is_empty():
 			_begin(event.position)
 		else:
+			_cancel_capture(event.position)
+			_multitouch = true
 			_is_drag = true
 		_touches[event.index] = event.position
 		if _pair.size() < 2:
 			_refresh_pair()
 		get_viewport().set_input_as_handled()
-	elif event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION:
+	elif event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION and _touches.is_empty():
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:
-				if event.pressed:
+				if event.pressed and not _mouse_pan:
 					_mouse_left = true
 					_begin(event.position)
 			MOUSE_BUTTON_RIGHT:
-				_mouse_pan = event.pressed and not gesture_mode
-				_velocity = Vector2.ZERO
+				if event.pressed and not _mouse_left:
+					_mouse_pan = true
+					_velocity = Vector2.ZERO
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
 				if event.pressed and not _capture:
 					var factor := 1.14 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.14
 					_target_span = zoom_span(_target_span, 100.0, 100.0 * factor)
-	elif event is InputEventMouseMotion and _mouse_pan and _touches.is_empty():
-		_pan(event.relative, false)
 
 
 func _begin(point: Vector2) -> void:
@@ -187,19 +180,46 @@ func _begin(point: Vector2) -> void:
 	_velocity = Vector2.ZERO
 	_last_drag_ms = Time.get_ticks_msec()
 	_is_drag = false
-	_capture = gesture_mode
+	_capture = placement_mode
 	if _capture:
-		_mouse_pan = false
 		drag_started.emit(point)
+
+
+func _drag(point: Vector2, relative: Vector2, pan: bool) -> void:
+	if _capture:
+		drag_updated.emit(point)
+	elif _is_drag and pan:
+		_pan(relative, true)
+	elif point.distance_to(_start) > TAP_SLOP:
+		_is_drag = true
+		if pan:
+			_pan(point - _start, true)
+		else:
+			_capture = true
+			drag_started.emit(_start)
+			drag_updated.emit(point)
+
+
+func _finish(point: Vector2, canceled: bool) -> void:
+	if _capture:
+		_capture = false
+		drag_finished.emit(point, canceled)
+	elif not _is_drag and not canceled and point.distance_to(_start) <= TAP_SLOP:
+		tapped.emit(point)
+
+
+func _cancel_capture(point: Vector2) -> void:
+	if _capture:
+		_capture = false
+		drag_finished.emit(point, true)
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		if _capture:
-			drag_finished.emit(_start, true)
-		_capture = false
+		_cancel_capture(_start)
 		_touches.clear()
 		_pair.clear()
+		_multitouch = false
 		_velocity = Vector2.ZERO
 		_mouse_pan = false
 		_mouse_left = false

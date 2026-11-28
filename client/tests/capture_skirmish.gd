@@ -49,7 +49,7 @@ func _stage(player: String, opponent: String, map: String) -> void:
 	_world.controllers.clear()
 	_game._select([])
 	for actor: Actor in _world.actors.values():
-		if actor.kind != "keep":
+		if actor.kind != "keep" and actor.faction >= 0:
 			_world._remove(actor)
 	_world.spawn("house", 0, Vector2(-41, -5))
 	_world.spawn("house", 1, Vector2(41, 5))
@@ -72,11 +72,12 @@ func _siege() -> void:
 		_world.spawn(kind, 1, Vector2(28, z), Vector2.RIGHT)
 	var bombards: Array = []
 	for at in [Vector2(20, 1), Vector2(21, 4), Vector2(20, 8)]:
-		var gun: Actor = _world.spawn("great_turkish_bombard", 0, at, Vector2.RIGHT)
+		var cell := _nearest_cell(Vector2i(at), false)
+		var gun: Actor = _world.spawn("great_turkish_bombard", 0, Vector2(cell), Vector2.RIGHT)
 		bombards.append(gun.id)
 		_world.toggle_deploy(0, [gun.id])
 	for at in [Vector2(24, 1), Vector2(24, 3), Vector2(24, 7), Vector2(23, 9)]:
-		_world.spawn("janissary", 0, at, Vector2.RIGHT)
+		_world.spawn("janissary", 0, Vector2(_nearest_cell(Vector2i(at), false)), Vector2.RIGHT)
 	for at in [Vector2(30, 0), Vector2(32, 0), Vector2(30, 5), Vector2(32, 8)]:
 		var knight: Actor = _world.spawn("teutonic_knight", 1, at, Vector2.LEFT)
 		knight.order = "hold"

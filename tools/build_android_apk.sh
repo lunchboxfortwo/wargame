@@ -31,6 +31,8 @@ run_godot --import
 run_godot --script res://tests/camera_math_test.gd
 run_godot --script res://tests/simulation_test.gd
 run_godot --script res://tests/match_input_test.gd
+run_godot --script res://tests/unit_motion_test.gd
+run_godot --script res://tests/terrain_navigation_test.gd
 run_godot --script res://tests/civilizations_test.gd
 run_godot --script res://tests/skirmish_flow_test.gd
 run_godot --script res://tests/skirmish_soak_test.gd

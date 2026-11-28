@@ -17,7 +17,7 @@ var _top: PanelContainer
 var _thumb: HBoxContainer
 var _context: PanelContainer
 var _body: VBoxContainer
-var _box_button: Button
+var _pan_button: Button
 var _idle_button: Button
 var _idle_count: Label
 var _attack_button: Button
@@ -66,7 +66,7 @@ func _ready() -> void:
 	_thumb = HBoxContainer.new()
 	_thumb.add_theme_constant_override("separation", 6)
 	add_child(_thumb)
-	_box_button = _button(_thumb, "Box Select", game.toggle_box, 104.0)
+	_pan_button = _button(_thumb, "Pan", game.toggle_pan, 64.0)
 	_idle_button = _button(_thumb, "Idle Worker", game.select_idle, 128.0)
 	_idle_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	var badge := PanelContainer.new()
@@ -104,7 +104,7 @@ func refresh() -> void:
 		_upgrade.text = "Upgrading · %ds" % ceili(remaining * 0.1) if remaining > 0 else (
 			"Upgrade to %s
 %s" % ["II" if state.tier == 1 else "III", _cost(upgrade.cost)])
-	_style_button(_box_button, game.box_mode)
+	_style_button(_pan_button, game.camera.pan_mode)
 	if _attack_button:
 		_style_button(_attack_button, game.attack_mode)
 	var idle: int = world.idle_workers(0).size()

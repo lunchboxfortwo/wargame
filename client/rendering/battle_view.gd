@@ -1,5 +1,6 @@
 extends Node3D
 
+const Motion := preload("unit_motion.gd")
 const Actor := preload("res://sim/actor.gd")
 const Vfx := preload("vfx/combat_vfx.gd")
 
@@ -53,21 +54,23 @@ func sync(delta: float) -> void:
 		var root: Node3D = view.root
 		var at := _actor_position(actor)
 		if actor.is_unit():
+			var previous := Vector2(root.position.x, root.position.z)
 			var factor := 1.0 - exp(-delta * 18.0)
 			root.position = root.position.lerp(at, factor)
 			var model: Node3D = view.model
 			model.rotation.y = lerp_angle(model.rotation.y, actor.facing.angle_to(Vector2.DOWN), factor)
-			if actor.attack_state == "attack":
-				var definition: Dictionary = actor.definition.attack
-				if not definition.has("projectile"):
-					model.position.z = 0.13
-			model.position.z = lerpf(model.position.z, 0.0, factor)
+			var travel := previous.distance_to(Vector2(root.position.x, root.position.z))
+			var deployed := 0.0
 			if actor.definition.has("deploy_ticks"):
 				var duration: float = actor.definition.deploy_ticks
 				var remaining := clampf(float(actor.deploy_end - world.tick) / duration, 0.0, 1.0)
-				var pose: float = {"packed": 0.0, "deploying": 1.0 - remaining,
+				deployed = {"packed": 0.0, "deploying": 1.0 - remaining,
 					"deployed": 1.0, "packing": remaining}[actor.deploy_state]
-				model.rotation.x = lerpf(model.rotation.x, -0.15 * pose, factor)
+			var source: Actor = world.actors.get(actor.source)
+			var working := actor.order == "gather" and source != null and source.supply > 0 \
+				and travel <= float(actor.definition.speed) * delta * 0.15 \
+				and actor.position.distance_to(source.position) <= source.radius() + 1.2
+			view.motion.pose(model, travel, actor.definition.speed, working, deployed, delta)
 		if actor.faction < 0:
 			continue
 		view.ring.visible = id in game.selected
@@ -103,6 +106,8 @@ func _add_actor(actor: Actor) -> void:
 	var view := {"root": root, "model": model, "height": size.y, "radius": maxf(size.x, size.z) * 0.5,
 		"last_hp": actor.max_hp}
 	actors[actor.id] = view
+	if actor.is_unit():
+		view.motion = Motion.new(actor.tags)
 	if actor.faction < 0:
 		return
 	var ring := MeshInstance3D.new()
@@ -197,9 +202,13 @@ func _show_event(event: Dictionary) -> void:
 			if event.faction == 0:
 				game.overlay.deposit(map.ground_position(event.at) + Vector3.UP * 4.25, event.amount, event.resource)
 		"launch":
-			if not event.siege or not actors.has(event.source):
+			if not actors.has(event.source):
 				return
 			var view: Dictionary = actors[event.source]
+			if not event.siege:
+				return
+			if view.has("motion"):
+				view.motion.strike(true)
 			var socket := "MuzzleFX" if event.kind == "great_turkish_bombard" else "ProjectileFX"
 			var origin := view.model.find_child(socket, true, false) as Node3D
 			var source: Node3D = view.root
@@ -210,6 +219,9 @@ func _show_event(event: Dictionary) -> void:
 			var direction := Vector3(event.direction.x, 0.0, event.direction.y)
 			_vfx.impact_sparks(at + direction * 0.40, direction, event.siege)
 		"melee":
+			var view: Dictionary = actors.get(event.source, {})
+			if view.has("motion"):
+				view.motion.strike(false)
 			var at: Vector3 = map.ground_position(event.at) + Vector3.UP * 0.85
 			var forward := Vector3(event.direction.x, 0.0, event.direction.y)
 			_vfx.impact_sparks(at, -forward, false)
