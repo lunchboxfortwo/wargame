@@ -209,6 +209,8 @@ func _add_path(island: Island, direction: float, rng: RandomNumberGenerator) -> 
 				var color := Color("#b7ab89").lightened(rng.randf_range(-0.045, 0.05))
 				var cells := [previous[lane], cross_section[lane], previous[lane + 1],
 					cross_section[lane], cross_section[lane + 1], previous[lane + 1]]
+				if direction < 0.0:
+					cells.reverse()
 				for vertex in cells:
 					strip.set_color(color)
 					strip.set_normal(Vector3.UP)

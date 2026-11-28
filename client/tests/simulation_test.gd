@@ -11,6 +11,7 @@ func _initialize() -> void:
 	_economy()
 	_walls()
 	_gates()
+	_destroyed_rampart()
 	_damage()
 	_projectiles()
 	_training()
@@ -129,6 +130,32 @@ func _gates() -> void:
 	ramp.order_units(0, [archer.id], "move", Vector2(-2, 0))
 	_ticks(ramp, 28)
 	_check(not archer.rampart and archer.position.x < -1.7, "Archer could not leave the rampart through the stairs.")
+
+
+func _destroyed_rampart() -> void:
+	var world := _world()
+	world.spawn("stone_wall_stairs", 0, Vector2.ZERO)
+	var wall := world.spawn("stone_wall_segment", 0, Vector2(1, 0))
+	var tower := world.spawn("stone_wall_tower", 0, Vector2(2, 0))
+	var archer := world.spawn("archer", 0, Vector2(-2, 0))
+	world.order_units(0, [archer.id], "move", tower.position)
+	_ticks(world, 32)
+	_check(archer.rampart and archer.cell == tower.cell, "Archer did not reach the tower before the siege.")
+	world.order_units(0, [archer.id], "hold")
+
+	# One catapult hit destroys the tower and the segment linking it to the stairs.
+	wall.hp = 40
+	tower.hp = 40
+	var catapult := world.spawn("catapult", 1, Vector2(2, -4))
+	world.order_units(1, [catapult.id], "attack", tower.position, tower.id)
+	_ticks(world, 10)
+	_check(not world.actors.has(tower.id) and not world.actors.has(wall.id), "Siege did not destroy the archer's tower and its wall segment.")
+	_check(not archer.rampart, "Archer kept rampart protection after the tower collapsed.")
+
+	var destination := Vector2(2, 4)
+	world.order_units(0, [archer.id], "move", destination)
+	_ticks(world, 24)
+	_check(archer.position.distance_to(destination) < 0.12, "Archer could not walk away from the destroyed tower.")
 
 
 func _damage() -> void:

@@ -173,6 +173,12 @@ func _remove(actor: Actor) -> void:
 	actors.erase(actor.id)
 	if not actor.is_unit():
 		grid.remove(actor)
+		if actor.is_wall():
+			for unit: Actor in actors.values():
+				if unit.rampart and unit.cell == actor.cell:
+					unit.rampart = false
+					unit.route_revision = -1
+					unit.route.clear()
 		if actor.definition.has("storage"):
 			var stock: Dictionary = factions[actor.faction].stock
 			for resource in stock:
