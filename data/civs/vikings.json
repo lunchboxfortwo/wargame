@@ -13,6 +13,14 @@
   "plunder": {"kinds": ["wheat_farm", "house"], "tags": ["Worker", "Ship"], "loot": {"Gold": 5, "Food": 5}},
   "disabled_units": ["heavy_knight", "catapult", "bombard"],
   "disabled_buildings": ["stone_wall_tower"],
+  "unique_buildings": {
+    "viking_tower": {
+      "name": "Timber Watchtower", "tier": 1, "hp": 650, "cost": {"Wood": 45, "Gold": 10}, "limit": 6,
+      "radius": 1, "tags": ["Building", "Tower"], "tower": true,
+      "attack": {"base": 11, "range": 9, "cooldown": 12, "projectile": 18, "effect": "Burning", "damage_type": "tower",
+        "bonus": {"Ship": 10, "LightWarrior": 6}}
+    }
+  },
   "unique_units": {
     "viking_longboat": {
       "name": "Viking Longboat", "producer": "shipyard", "tier": 2,

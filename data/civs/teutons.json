@@ -10,6 +10,14 @@
   ],
   "defender_range": 1.1,
   "disabled_units": ["light_cavalry", "horse_archer", "bombard", "hand_cannoneer"],
+  "unique_buildings": {
+    "teuton_tower": {
+      "name": "Bastion Tower", "tier": 2, "hp": 1100, "cost": {"Wood": 55, "Gold": 35}, "limit": 6,
+      "radius": 1, "tags": ["Building", "Tower"], "tower": true,
+      "attack": {"base": 13, "range": 10.5, "cooldown": 14, "projectile": 20, "damage_type": "tower",
+        "bonus": {"HeavyWarrior": 6, "LightCavalry": 6}}
+    }
+  },
   "unique_units": {
     "teutonic_knight": {
       "name": "Teutonic Knight", "producer": "keep", "tier": 3,

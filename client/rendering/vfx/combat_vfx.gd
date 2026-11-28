@@ -41,6 +41,23 @@ func bombard_fire(at: Vector3, forward: Vector3) -> void:
     _play_burst(smoke, at)
 
 
+func light_beacon(anchor: Node3D) -> void:
+    var flame := _particles(_soft_mesh(true), 12, 0.60, Vector3.UP, 16.0,
+        Vector2(0.36, 0.86), Vector2(0.23, 0.53),
+        [Color(1, 0.91, 0.42), Color(1, 0.39, 0.06, 0.9), Color(0.97, 0.18, 0.02, 0)],
+        Vector3.UP * 1.1, 0.12)
+    anchor.add_child(flame)
+    flame.emitting = true
+
+
+func fire_arrow_burst(at: Vector3, direction: Vector3) -> void:
+    var embers := _particles(_soft_mesh(true), 8, 0.42, direction, 42.0, Vector2(0.9, 2.8),
+        Vector2(0.15, 0.28), [Color(1, 0.87, 0.36), Color(1, 0.36, 0.06, 0.94), Color(1, 0.17, 0.02, 0)],
+        Vector3.UP * 0.8, 0.12)
+    embers.explosiveness = 1.0
+    _play_burst(embers, at)
+
+
 func wall_impact(at: Vector3, outward_normal: Vector3) -> void:
     var direction := outward_normal + Vector3.UP * 0.6
     var debris := _particles(_stone_mesh(), 16, 0.75, direction, 56.0, Vector2(1.1, 3.8),

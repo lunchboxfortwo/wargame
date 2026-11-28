@@ -29,7 +29,8 @@ static func definition(kind: String, civ: Dictionary, tier: int) -> Dictionary:
 	if kind in civ.get("disabled_units", []) or kind in civ.get("disabled_buildings", []):
 		return {}
 	var uniques: Dictionary = civ.get("unique_units", {})
-	var spec: Dictionary = uniques.get(kind, Roster.definition(kind)).duplicate(true)
+	var buildings: Dictionary = civ.get("unique_buildings", {})
+	var spec: Dictionary = buildings.get(kind, uniques.get(kind, Roster.definition(kind))).duplicate(true)
 	if spec.is_empty():
 		return spec
 	spec.tier = int(spec.get("tier", 2 if kind.begins_with("stone_wall_") else TIERS.get(kind, 1)))

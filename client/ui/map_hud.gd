@@ -274,6 +274,10 @@ func _buildings() -> void:
 	var grid := _grid(_body, 3)
 	var kinds := ["house", "wheat_farm", "storage", "market"] if _build_tab == "Civic" else [
 		"barracks", "shooting_range", "stable", "siege_workshop", "shipyard"]
+	if _build_tab == "Military":
+		var tower: String = game.world.defense_tower(0)
+		if not tower.is_empty():
+			kinds.append(tower)
 	for kind in kinds:
 		_build_choice(grid, kind, _caption(kind))
 
@@ -287,7 +291,11 @@ func _build_choice(grid: Container, kind: String, caption: String) -> void:
 	if spec.is_empty():
 		return
 	var button := _choice(grid, caption, spec.cost, game.arm_placement.bind(kind))
-	if not game.world.available(0, kind):
+	var locked: bool = not game.world.available(0, kind)
+	if spec.get("tower", false) and not Catalog.WALLS.has(kind):
+		button.text += "\nCastle Tier %s" % ["I", "II", "III"][spec.tier - 1]
+		button.disabled = locked
+	elif locked:
 		button.text = caption + ("
 Castle Tier %s" % ["I", "II", "III"][spec.tier - 1])
 		button.disabled = true

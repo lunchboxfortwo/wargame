@@ -7,6 +7,8 @@ const Models := preload("res://rendering/models.gd")
 const WATER := preload("res://maps/shoreline.gdshader")
 const WATER_SIZE := 190.0
 const MAX_GRADE := 0.95
+const ROAD_LANDING_X := 12.0
+const ROAD_INLAND_FRACTION := 0.20
 const SLOPE_SAMPLES := [
 	Vector2(0.55, 0), Vector2(-0.55, 0), Vector2(0, 0.55), Vector2(0, -0.55),
 	Vector2(0.39, 0.39), Vector2(-0.39, 0.39), Vector2(0.39, -0.39), Vector2(-0.39, -0.39),
@@ -59,6 +61,18 @@ func walkable(cell: Vector2i, naval: bool, placement: bool) -> bool:
 	if not _blocked_slopes.has(cell):
 		_blocked_slopes[cell] = _too_steep(point, height)
 	return not _blocked_slopes[cell]
+
+
+func tower_ramp(cell: Vector2i) -> bool:
+	for index in 2:
+		var island := _islands[index]
+		var x := -ROAD_LANDING_X if index == 0 else ROAD_LANDING_X
+		var landing := Vector2(x, _ford_z(x))
+		var approach := island.center.lerp(landing, ROAD_INLAND_FRACTION)
+		var nearest := Geometry2D.get_closest_point_to_segment(Vector2(cell), landing, approach)
+		if nearest.distance_squared_to(Vector2(cell)) <= 1.25 * 1.25:
+			return true
+	return false
 
 
 func _too_steep(point: Vector2, height: float) -> bool:
@@ -206,7 +220,7 @@ func _add_landmarks() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 21417
 	for index in 2:
-		_add_path(_islands[index], -12.0 if index == 0 else 12.0, rng)
+		_add_path(_islands[index], -ROAD_LANDING_X if index == 0 else ROAD_LANDING_X, rng)
 
 
 func _add_path(island: Island, crossing_x: float, rng: RandomNumberGenerator) -> void:
@@ -218,7 +232,7 @@ func _add_path(island: Island, crossing_x: float, rng: RandomNumberGenerator) ->
 	var across := Vector2(-axis.y, axis.x)
 	for index in 128:
 		var fraction := float(index) / 127.0
-		var center := island.center.lerp(crossing, lerpf(0.20, 1.0, fraction))
+		var center := island.center.lerp(crossing, lerpf(ROAD_INLAND_FRACTION, 1.0, fraction))
 		var cross_section := PackedVector3Array()
 		for side in [-1.0, -0.5, 0.0, 0.5, 1.0]:
 			var point: Vector2 = center + across * side * (0.90 + 0.12 * cos(fraction * 46.0))

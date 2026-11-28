@@ -23,7 +23,7 @@ func _run() -> void:
 
 
 func _soak(map, civs: Array) -> void:
-	var world := World.new(map.walkable)
+	var world := World.new(map.walkable, map.tower_ramp)
 	Setup.seed(world, map.map_id, civs, 1, true)
 	var deposits := [0, 0]
 	var resources := [{}, {}]
@@ -31,6 +31,7 @@ func _soak(map, civs: Array) -> void:
 	var trained := [0, 0]
 	var signature := [{}, {}]
 	var walls_built := [false, false]
+	var towers_built := [false, false]
 	var expanded := [false, false]
 	var attacks := 0
 	var damage := [false, false]
@@ -61,6 +62,8 @@ func _soak(map, civs: Array) -> void:
 					return
 				if actor.faction >= 0 and actor.is_wall():
 					walls_built[actor.faction] = true
+				if "Tower" in actor.tags:
+					towers_built[actor.faction] = true
 				if actor.kind == "keep" and actor.hp < actor.max_hp:
 					damage[actor.faction] = true
 			for faction in 2:
@@ -79,6 +82,8 @@ func _soak(map, civs: Array) -> void:
 			+ "\n   Wallets: %s, deposits: %s, walls: %s, expansion: %s" % [snapshot, resources, walls_built, expanded])
 	if signature[0].is_empty() or signature[1].is_empty() or waves.min() == 0 or attacks == 0:
 		_fail("Missing civilization units or coordinated attacks. " + description)
+	if towers_built.has(false):
+		_fail("Missing civilization defense towers (built %s). " % [towers_built] + description)
 	if not damage.has(true) or world.match_result == -1:
 		_fail("No keep was defeated within the match limit. " + description)
 

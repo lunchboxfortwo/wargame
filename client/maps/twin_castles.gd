@@ -44,7 +44,7 @@ func _add_landmarks() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 41841
 	for index in _islands.size():
-		_add_path(_islands[index], -12.0 if index == 0 else 12.0, rng)
+		_add_path(_islands[index], -ROAD_LANDING_X if index == 0 else ROAD_LANDING_X, rng)
 	for x in range(-11, 12):
 		var color := Color("#baaa8a").lightened(rng.randf_range(-0.06, 0.06))
 		var at := Vector3(x, DECK_HEIGHT - 0.24, 1.0)
