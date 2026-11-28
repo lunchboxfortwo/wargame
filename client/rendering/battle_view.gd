@@ -1,0 +1,254 @@
+extends Node3D
+
+const Actor := preload("res://sim/actor.gd")
+const Vfx := preload("vfx/combat_vfx.gd")
+
+var game
+var map
+var actors := {}
+var _projectiles := {}
+var _tiles: Array[MeshInstance3D] = []
+var _vfx := Vfx.new()
+var _ring_mesh: ArrayMesh
+var _ring_materials: Array[StandardMaterial3D] = []
+var _preview_materials: Array[ShaderMaterial] = []
+var _preview_mesh := PlaneMesh.new()
+var _bolt := SphereMesh.new()
+var _stone := SphereMesh.new()
+
+
+func _ready() -> void:
+	add_child(_vfx)
+	_ring_mesh = _make_ring()
+	for tint in map.models.colors:
+		_ring_materials.append(_flat(tint.lightened(0.24), false))
+	for tint in [Color("#f35c51"), Color("#64e6a0")]:
+		var material := ShaderMaterial.new()
+		material.shader = preload("wall_preview.gdshader")
+		material.set_shader_parameter("tint", tint)
+		material.set_shader_parameter("blocked", _preview_materials.is_empty())
+		_preview_materials.append(material)
+	_preview_mesh.size = Vector2.ONE * 0.96
+	_bolt.radius = 0.075
+	_bolt.height = 0.15
+	_bolt.material = _flat(Color("#ffdf9c"), false)
+	_stone.radius = 0.16
+	_stone.height = 0.32
+	_stone.material = _flat(Color("#f49c67"), false)
+
+
+func sync(delta: float) -> void:
+	var world = game.world
+	for id in actors.keys():
+		if not world.actors.has(id):
+			actors[id].root.queue_free()
+			actors.erase(id)
+	for id in world.actors:
+		var actor: Actor = world.actors[id]
+		if not actors.has(id):
+			_add_actor(actor)
+		var view: Dictionary = actors[id]
+		var root: Node3D = view.root
+		var at := _actor_position(actor)
+		if actor.is_unit():
+			var factor := 1.0 - exp(-delta * 18.0)
+			root.position = root.position.lerp(at, factor)
+			var model: Node3D = view.model
+			model.rotation.y = lerp_angle(model.rotation.y, actor.facing.angle_to(Vector2.DOWN), factor)
+			if actor.attack_state == "attack":
+				var definition: Dictionary = actor.definition.attack
+				if not definition.has("projectile"):
+					model.position.z = 0.13
+			model.position.z = lerpf(model.position.z, 0.0, factor)
+		if actor.faction < 0:
+			continue
+		view.ring.visible = id in game.selected
+		if view.has("gate_left"):
+			var open: float = 1.34 if actor.gate_open else 0.0
+			var factor := 1.0 - exp(-delta * 13.0)
+			view.gate_left.rotation.y = lerpf(view.gate_left.rotation.y, open, factor)
+			view.gate_right.rotation.y = lerpf(view.gate_right.rotation.y, -open, factor)
+		if not actor.is_unit() and (actor.hp != view.last_hp or actor.hp < actor.max_hp * 0.3):
+			_vfx.update_building_damage(view.damage, actor.hp, actor.max_hp)
+		view.last_hp = actor.hp
+	_sync_projectiles(world)
+	for event in world.events:
+		_show_event(event)
+	world.events.clear()
+
+
+func _add_actor(actor: Actor) -> void:
+	var root := Node3D.new()
+	root.position = _actor_position(actor)
+	var model_id := actor.kind
+	if model_id == "keep":
+		model_id = ["teuton_keep", "viking_keep", "ottoman_keep", "japanese_keep"][actor.faction]
+	var model: Node3D = map.models.make(model_id, actor.faction)
+	root.add_child(model)
+	var size: Vector3 = map.models.dimensions(model_id)
+	if actor.kind.ends_with("_gate"):
+		# Gate leaves fit the same one-tile grid span as straight pieces.
+		model.scale.x = 1.04 / size.x
+		size.x = 1.04
+	model.rotation.y = actor.facing.angle_to(Vector2.DOWN)
+	add_child(root)
+	var view := {"root": root, "model": model, "height": size.y, "radius": maxf(size.x, size.z) * 0.5,
+		"last_hp": actor.max_hp}
+	actors[actor.id] = view
+	if actor.faction < 0:
+		return
+	var ring := MeshInstance3D.new()
+	ring.mesh = _ring_mesh
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.material_override = _ring_materials[actor.faction]
+	var ring_radius := maxf(0.65, view.radius * (0.85 if actor.is_unit() else 1.04))
+	ring.scale = Vector3(ring_radius, 1.0, ring_radius)
+	ring.position.y = 0.08
+	ring.visible = false
+	root.add_child(ring)
+	view.ring = ring
+	if actor.kind.ends_with("_gate"):
+		view.gate_left = model.find_child("GateLeafLeft", true, false)
+		view.gate_right = model.find_child("GateLeafRight", true, false)
+	if actor.is_naval():
+		var wake := model.find_child("WakeFX", true, false) as Node3D
+		if wake:
+			_vfx.attach_ship_wake(model, wake)
+	elif not actor.is_unit():
+		var damage := model.find_child("DamageFX", true, false) as Node3D
+		if not damage:
+			damage = Node3D.new()
+			damage.position.y = size.y * 0.79
+			root.add_child(damage)
+		elif actor.is_wall():
+			damage.position.y = maxf(damage.position.y, size.y * 1.04)
+		view.damage = damage
+
+
+func _actor_position(actor: Actor) -> Vector3:
+	var result: Vector3 = map.ground_position(actor.position, actor.is_naval() or actor.kind == "shipyard")
+	if actor.rampart:
+		var wall: Actor = game.world.wall_at(actor.cell)
+		if wall:
+			if wall.kind.ends_with("_stairs"):
+				var offset := actor.position - Vector2(wall.cell)
+				result.y += clampf(0.70 - offset.dot(wall.facing), 0.2, 1.2)
+			else:
+				var dimensions: Vector3 = map.models.dimensions(wall.kind)
+				result.y += dimensions.y * 0.77
+	return result
+
+
+func show_plan(plan: Dictionary) -> void:
+	var tiles: Array = plan.get("tiles", [])
+	for index in maxi(tiles.size(), _tiles.size()):
+		if index >= _tiles.size():
+			var marker := MeshInstance3D.new()
+			marker.mesh = _preview_mesh
+			marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_tiles.append(marker)
+			add_child(marker)
+		var tile := _tiles[index]
+		tile.visible = index < tiles.size()
+		if tile.visible:
+			var data: Dictionary = tiles[index]
+			tile.position = map.ground_position(Vector2(data.cell)) + Vector3.UP * 0.19
+			tile.material_override = _preview_materials[int(data.valid)]
+
+
+func pulse(point: Vector2, attack: bool) -> void:
+	var marker := MeshInstance3D.new()
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for sector in 4:
+		var heading := float(sector) * TAU / 4.0
+		for segment in [
+			Vector2(-0.32, 0.86), Vector2(0, 0.54), Vector2(0, 0.70),
+			Vector2(-0.32, 0.86), Vector2(0, 0.70), Vector2(-0.32, 1.01),
+			Vector2(0.32, 0.86), Vector2(0, 0.70), Vector2(0, 0.54),
+			Vector2(0.32, 0.86), Vector2(0.32, 1.01), Vector2(0, 0.70),
+		]:
+			var edge: Vector2 = segment.rotated(heading)
+			surface.add_vertex(Vector3(edge.x, 0.0, edge.y))
+	marker.mesh = surface.commit()
+	marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var tint := Color("#ff8558") if attack else Color("#fff0ac")
+	var material := _flat(tint, true)
+	marker.material_override = material
+	marker.position = map.ground_position(point) + Vector3.UP * 0.20
+	add_child(marker)
+	var animation := marker.create_tween().set_parallel()
+	animation.tween_property(marker, "scale", Vector3.ONE * 1.8, 0.48).from(Vector3.ONE * 0.65)
+	animation.tween_property(material, "albedo_color:a", 0.0, 0.48)
+	animation.chain().tween_callback(marker.queue_free)
+
+
+func _show_event(event: Dictionary) -> void:
+	match event.type:
+		"deposit":
+			if event.faction == 0:
+				game.overlay.deposit(map.ground_position(event.at) + Vector3.UP * 4.25, event.amount, event.resource)
+		"launch":
+			if not event.siege or not actors.has(event.source):
+				return
+			var view: Dictionary = actors[event.source]
+			var origin := view.model.find_child("ProjectileFX", true, false) as Node3D
+			var source: Node3D = view.root
+			var muzzle: Vector3 = origin.global_position if origin else source.global_position + Vector3.UP
+			_vfx.bombard_fire(muzzle + Vector3.UP * 0.24, view.model.global_basis.z)
+		"impact":
+			var at: Vector3 = map.ground_position(event.at) + Vector3.UP * 0.9
+			var direction := Vector3(event.direction.x, 0.0, event.direction.y)
+			_vfx.impact_sparks(at + direction * 0.40, direction, event.siege)
+		"melee":
+			var at: Vector3 = map.ground_position(event.at) + Vector3.UP * 0.85
+			_vfx.impact_sparks(at, Vector3(-event.direction.x, 0.0, -event.direction.y), false)
+
+
+func _sync_projectiles(world) -> void:
+	var active := {}
+	for shot in world.projectiles:
+		if not shot.active:
+			continue
+		var id: int = shot.id
+		active[id] = true
+		var source: Actor = world.actors.get(shot.source)
+		var start: Vector3 = map.ground_position(shot.start, source != null and source.is_naval()) + Vector3.UP * 1.25
+		var end: Vector3 = map.ground_position(shot.end) + Vector3.UP * 0.85
+		var progress := clampf((shot.elapsed - 1.0 + world.accumulator / world.TICK_SECONDS) / shot.duration, 0.0, 1.0)
+		var arc: float = shot.attack.get("arc", 0.0)
+		var at := start.lerp(end, progress) + Vector3.UP * (4.0 * arc * progress * (1.0 - progress))
+		if not _projectiles.has(id):
+			var marker := MeshInstance3D.new()
+			marker.mesh = _stone if arc > 0.0 else _bolt
+			marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			marker.position = at
+			add_child(marker)
+			_projectiles[id] = marker
+			_vfx.track_projectile(marker, Color("#f9a449"), 0.135 if arc > 0.0 else 0.075)
+		_projectiles[id].position = at
+	for id in _projectiles.keys():
+		if not active.has(id):
+			_projectiles[id].queue_free()
+			_projectiles.erase(id)
+
+
+func _make_ring() -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 48:
+		var a := Vector3(cos(TAU * i / 48.0), 0.0, sin(TAU * i / 48.0))
+		var b := Vector3(cos(TAU * (i + 1) / 48.0), 0.0, sin(TAU * (i + 1) / 48.0))
+		for vertex in [a, b, a * 0.89, b, b * 0.89, a * 0.89]:
+			tool.add_vertex(vertex)
+	return tool.commit()
+
+
+func _flat(color: Color, translucent: bool) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.albedo_color = color
+	if translucent:
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return material

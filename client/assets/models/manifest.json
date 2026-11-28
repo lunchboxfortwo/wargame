@@ -1,0 +1,918 @@
+{
+  "schema_version": 1,
+  "generator": "tools/gen_assets.py",
+  "coordinates": {
+    "engine_up": "+Y",
+    "engine_forward": "+Z",
+    "origin": "Ground contact at Y=0, waterline at Y=0 for ships and shipyard",
+    "units": "meters"
+  },
+  "team_material": "FactionColor",
+  "static_material": "ModelColor",
+  "static_palette": "Embedded procedural 8x8 sRGB color swatch",
+  "team_colors_srgb": {
+    "Red": "#D54648",
+    "Blue": "#3978D0",
+    "Gold": "#E7AD3E",
+    "Emerald": "#23966C"
+  },
+  "vfx_script": "client/rendering/vfx/combat_vfx.gd",
+  "integration": [
+    "Match surface material resource_name to FactionColor on every MeshInstance3D.",
+    "Duplicate that material and use set_surface_override_material so other teams retain their tint.",
+    "Environment props are untinted except the owned Wheat Farm.",
+    "A straight wall spans one grid cell along X. Orient its front (+Z) toward the attacker.",
+    "GateLeafLeft and GateLeafRight can rotate independently about their vertical hinge axes."
+  ],
+  "models": [
+    {
+      "id": "terraced_cliff",
+      "name": "Terraced Cliff",
+      "civilization": "shared",
+      "category": "environment",
+      "path": "environment/terraced_cliff.glb",
+      "triangles": 340,
+      "bytes": 23256,
+      "surfaces": 1,
+      "faction_material": null,
+      "size_xyz": [
+        2.75,
+        1.595,
+        2.303
+      ],
+      "nodes": []
+    },
+    {
+      "id": "pine_tree",
+      "name": "Pine Tree",
+      "civilization": "shared",
+      "category": "environment",
+      "path": "environment/pine_tree.glb",
+      "triangles": 170,
+      "bytes": 12860,
+      "surfaces": 1,
+      "faction_material": null,
+      "size_xyz": [
+        1.578,
+        2.587,
+        1.618
+      ],
+      "nodes": []
+    },
+    {
+      "id": "oak_tree",
+      "name": "Oak Tree",
+      "civilization": "shared",
+      "category": "environment",
+      "path": "environment/oak_tree.glb",
+      "triangles": 316,
+      "bytes": 23016,
+      "surfaces": 1,
+      "faction_material": null,
+      "size_xyz": [
+        1.853,
+        2.701,
+        1.78
+      ],
+      "nodes": []
+    },
+    {
+      "id": "cherry_tree",
+      "name": "Cherry Tree",
+      "civilization": "shared",
+      "category": "environment",
+      "path": "environment/cherry_tree.glb",
+      "triangles": 316,
+      "bytes": 23020,
+      "surfaces": 1,
+      "faction_material": null,
+      "size_xyz": [
+        2.213,
+        2.414,
+        1.985
+      ],
+      "nodes": []
+    },
+    {
+      "id": "gold_ore",
+      "name": "Gold Ore",
+      "civilization": "shared",
+      "category": "environment",
+      "path": "environment/gold_ore.glb",
+      "triangles": 416,
+      "bytes": 29740,
+      "surfaces": 1,
+      "faction_material": null,
+      "size_xyz": [
+        1.95,
+        1.077,
+        1.45
+      ],
+      "nodes": []
+    },
+    {
+      "id": "metal_ore",
+      "name": "Metal Ore",
+      "civilization": "shared",
+      "category": "environment",
+      "path": "environment/metal_ore.glb",
+      "triangles": 416,
+      "bytes": 29744,
+      "surfaces": 1,
+      "faction_material": null,
+      "size_xyz": [
+        1.95,
+        1.077,
+        1.45
+      ],
+      "nodes": []
+    },
+    {
+      "id": "wheat_farm",
+      "name": "Wheat Farm",
+      "civilization": "shared",
+      "category": "environment",
+      "path": "environment/wheat_farm.glb",
+      "triangles": 924,
+      "bytes": 66848,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        3.16,
+        0.684,
+        2.83
+      ],
+      "nodes": []
+    },
+    {
+      "id": "house",
+      "name": "House",
+      "civilization": "shared",
+      "category": "buildings",
+      "path": "buildings/house.glb",
+      "triangles": 464,
+      "bytes": 34312,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        2.31,
+        2.685,
+        2.0
+      ],
+      "nodes": [
+        "DamageFX"
+      ]
+    },
+    {
+      "id": "barracks",
+      "name": "Barracks",
+      "civilization": "shared",
+      "category": "buildings",
+      "path": "buildings/barracks.glb",
+      "triangles": 712,
+      "bytes": 51680,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        2.94,
+        2.485,
+        2.985
+      ],
+      "nodes": [
+        "DamageFX"
+      ]
+    },
+    {
+      "id": "shooting_range",
+      "name": "Shooting Range",
+      "civilization": "shared",
+      "category": "buildings",
+      "path": "buildings/shooting_range.glb",
+      "triangles": 780,
+      "bytes": 52896,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        3.04,
+        1.933,
+        2.162
+      ],
+      "nodes": [
+        "DamageFX"
+      ]
+    },
+    {
+      "id": "stable",
+      "name": "Stable",
+      "civilization": "shared",
+      "category": "buildings",
+      "path": "buildings/stable.glb",
+      "triangles": 648,
+      "bytes": 47448,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        3.855,
+        2.205,
+        2.595
+      ],
+      "nodes": [
+        "DamageFX"
+      ]
+    },
+    {
+      "id": "siege_workshop",
+      "name": "Siege Workshop",
+      "civilization": "shared",
+      "category": "buildings",
+      "path": "buildings/siege_workshop.glb",
+      "triangles": 540,
+      "bytes": 38752,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        3.315,
+        2.782,
+        2.975
+      ],
+      "nodes": [
+        "DamageFX"
+      ]
+    },
+    {
+      "id": "market",
+      "name": "Market",
+      "civilization": "shared",
+      "category": "buildings",
+      "path": "buildings/market.glb",
+      "triangles": 622,
+      "bytes": 45348,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        3.0,
+        1.825,
+        3.066
+      ],
+      "nodes": [
+        "DamageFX"
+      ]
+    },
+    {
+      "id": "storage",
+      "name": "Storage",
+      "civilization": "shared",
+      "category": "buildings",
+      "path": "buildings/storage.glb",
+      "triangles": 636,
+      "bytes": 46036,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        2.869,
+        1.698,
+        2.721
+      ],
+      "nodes": [
+        "DamageFX"
+      ]
+    },
+    {
+      "id": "shipyard",
+      "name": "Shipyard / Dock",
+      "civilization": "shared",
+      "category": "buildings",
+      "path": "buildings/shipyard.glb",
+      "triangles": 634,
+      "bytes": 46560,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        2.46,
+        2.345,
+        3.3
+      ],
+      "nodes": [
+        "DamageFX"
+      ]
+    },
+    {
+      "id": "wooden_wall_segment",
+      "name": "Wooden Segment",
+      "civilization": "shared",
+      "category": "walls",
+      "path": "walls/wooden_wall_segment.glb",
+      "triangles": 218,
+      "bytes": 17376,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        1.019,
+        1.575,
+        0.627
+      ],
+      "nodes": []
+    },
+    {
+      "id": "wooden_wall_corner",
+      "name": "Wooden Corner",
+      "civilization": "shared",
+      "category": "walls",
+      "path": "walls/wooden_wall_corner.glb",
+      "triangles": 446,
+      "bytes": 32828,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        0.88,
+        1.72,
+        0.936
+      ],
+      "nodes": []
+    },
+    {
+      "id": "wooden_wall_gate",
+      "name": "Wooden Gate",
+      "civilization": "shared",
+      "category": "walls",
+      "path": "walls/wooden_wall_gate.glb",
+      "triangles": 480,
+      "bytes": 37836,
+      "surfaces": 5,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        2.84,
+        2.271,
+        0.99
+      ],
+      "nodes": [
+        "DamageFX",
+        "GateLeafLeft",
+        "GateLeafRight"
+      ]
+    },
+    {
+      "id": "wooden_wall_tower",
+      "name": "Wooden Tower",
+      "civilization": "shared",
+      "category": "walls",
+      "path": "walls/wooden_wall_tower.glb",
+      "triangles": 376,
+      "bytes": 28680,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        1.66,
+        3.255,
+        1.6
+      ],
+      "nodes": [
+        "DamageFX"
+      ]
+    },
+    {
+      "id": "wooden_wall_stairs",
+      "name": "Wooden Stairs",
+      "civilization": "shared",
+      "category": "walls",
+      "path": "walls/wooden_wall_stairs.glb",
+      "triangles": 304,
+      "bytes": 23728,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        1.068,
+        1.769,
+        2.109
+      ],
+      "nodes": []
+    },
+    {
+      "id": "stone_wall_segment",
+      "name": "Stone Segment",
+      "civilization": "shared",
+      "category": "walls",
+      "path": "walls/stone_wall_segment.glb",
+      "triangles": 172,
+      "bytes": 14456,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        1.0,
+        1.455,
+        0.713
+      ],
+      "nodes": []
+    },
+    {
+      "id": "stone_wall_corner",
+      "name": "Stone Corner",
+      "civilization": "shared",
+      "category": "walls",
+      "path": "walls/stone_wall_corner.glb",
+      "triangles": 356,
+      "bytes": 27100,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        1.008,
+        1.54,
+        1.019
+      ],
+      "nodes": []
+    },
+    {
+      "id": "stone_wall_gate",
+      "name": "Stone Gate",
+      "civilization": "shared",
+      "category": "walls",
+      "path": "walls/stone_wall_gate.glb",
+      "triangles": 676,
+      "bytes": 50372,
+      "surfaces": 6,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        2.88,
+        2.12,
+        0.923
+      ],
+      "nodes": [
+        "DamageFX",
+        "GateLeafLeft",
+        "GateLeafRight"
+      ]
+    },
+    {
+      "id": "stone_wall_tower",
+      "name": "Stone Tower",
+      "civilization": "shared",
+      "category": "walls",
+      "path": "walls/stone_wall_tower.glb",
+      "triangles": 388,
+      "bytes": 27916,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        1.58,
+        2.62,
+        1.627
+      ],
+      "nodes": [
+        "DamageFX"
+      ]
+    },
+    {
+      "id": "stone_wall_stairs",
+      "name": "Stone Stairs",
+      "civilization": "shared",
+      "category": "walls",
+      "path": "walls/stone_wall_stairs.glb",
+      "triangles": 220,
+      "bytes": 17844,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        1.068,
+        1.294,
+        2.109
+      ],
+      "nodes": []
+    },
+    {
+      "id": "peasant",
+      "name": "Peasant",
+      "civilization": "shared",
+      "category": "units",
+      "path": "units/peasant.glb",
+      "triangles": 412,
+      "bytes": 29924,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        1.351,
+        1.589,
+        0.742
+      ],
+      "nodes": []
+    },
+    {
+      "id": "spearman",
+      "name": "Spearman",
+      "civilization": "shared",
+      "category": "units",
+      "path": "units/spearman.glb",
+      "triangles": 434,
+      "bytes": 31208,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        1.186,
+        2.481,
+        0.647
+      ],
+      "nodes": []
+    },
+    {
+      "id": "swordsman",
+      "name": "Swordsman",
+      "civilization": "shared",
+      "category": "units",
+      "path": "units/swordsman.glb",
+      "triangles": 458,
+      "bytes": 32892,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        1.503,
+        1.734,
+        0.657
+      ],
+      "nodes": []
+    },
+    {
+      "id": "archer",
+      "name": "Archer",
+      "civilization": "shared",
+      "category": "units",
+      "path": "units/archer.glb",
+      "triangles": 520,
+      "bytes": 37900,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        1.082,
+        1.643,
+        1.382
+      ],
+      "nodes": [
+        "ProjectileFX"
+      ]
+    },
+    {
+      "id": "crossbowman",
+      "name": "Crossbowman",
+      "civilization": "shared",
+      "category": "units",
+      "path": "units/crossbowman.glb",
+      "triangles": 418,
+      "bytes": 30656,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        0.92,
+        1.525,
+        1.108
+      ],
+      "nodes": [
+        "ProjectileFX"
+      ]
+    },
+    {
+      "id": "light_cavalry",
+      "name": "Light Cavalry",
+      "civilization": "shared",
+      "category": "units",
+      "path": "units/light_cavalry.glb",
+      "triangles": 562,
+      "bytes": 40056,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        0.964,
+        2.05,
+        2.201
+      ],
+      "nodes": []
+    },
+    {
+      "id": "heavy_knight",
+      "name": "Heavy Knight",
+      "civilization": "shared",
+      "category": "units",
+      "path": "units/heavy_knight.glb",
+      "triangles": 598,
+      "bytes": 42192,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        0.952,
+        2.144,
+        2.618
+      ],
+      "nodes": []
+    },
+    {
+      "id": "battering_ram",
+      "name": "Battering Ram",
+      "civilization": "shared",
+      "category": "siege",
+      "path": "siege/battering_ram.glb",
+      "triangles": 544,
+      "bytes": 37452,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        1.48,
+        1.644,
+        2.68
+      ],
+      "nodes": []
+    },
+    {
+      "id": "catapult",
+      "name": "Catapult",
+      "civilization": "shared",
+      "category": "siege",
+      "path": "siege/catapult.glb",
+      "triangles": 526,
+      "bytes": 36208,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        1.58,
+        2.11,
+        2.07
+      ],
+      "nodes": [
+        "ProjectileFX"
+      ]
+    },
+    {
+      "id": "fishing_boat",
+      "name": "Fishing Boat",
+      "civilization": "shared",
+      "category": "ships",
+      "path": "ships/fishing_boat.glb",
+      "triangles": 273,
+      "bytes": 21044,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        1.701,
+        1.859,
+        2.418
+      ],
+      "nodes": [
+        "WakeFX"
+      ]
+    },
+    {
+      "id": "war_galley",
+      "name": "War Galley",
+      "civilization": "shared",
+      "category": "ships",
+      "path": "ships/war_galley.glb",
+      "triangles": 392,
+      "bytes": 29340,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        2.401,
+        2.949,
+        3.98
+      ],
+      "nodes": [
+        "WakeFX"
+      ]
+    },
+    {
+      "id": "transport_ship",
+      "name": "Transport Ship",
+      "civilization": "shared",
+      "category": "ships",
+      "path": "ships/transport_ship.glb",
+      "triangles": 540,
+      "bytes": 39648,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        2.02,
+        1.735,
+        3.502
+      ],
+      "nodes": [
+        "WakeFX"
+      ]
+    },
+    {
+      "id": "teuton_keep",
+      "name": "Ashlar Keep",
+      "civilization": "teutons",
+      "category": "buildings",
+      "path": "teutons/teuton_keep.glb",
+      "triangles": 1142,
+      "bytes": 80824,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        3.76,
+        4.515,
+        3.47
+      ],
+      "nodes": [
+        "DamageFX"
+      ]
+    },
+    {
+      "id": "teutonic_knight",
+      "name": "Teutonic Knight",
+      "civilization": "teutons",
+      "category": "units",
+      "path": "teutons/teutonic_knight.glb",
+      "triangles": 572,
+      "bytes": 40556,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        1.788,
+        1.994,
+        0.697
+      ],
+      "nodes": []
+    },
+    {
+      "id": "ironclad_ram",
+      "name": "Ironclad Ram",
+      "civilization": "teutons",
+      "category": "siege",
+      "path": "teutons/ironclad_ram.glb",
+      "triangles": 592,
+      "bytes": 40616,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        1.66,
+        1.756,
+        3.09
+      ],
+      "nodes": []
+    },
+    {
+      "id": "viking_keep",
+      "name": "Longhouse Keep",
+      "civilization": "vikings",
+      "category": "buildings",
+      "path": "vikings/viking_keep.glb",
+      "triangles": 1152,
+      "bytes": 79856,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        3.8,
+        4.187,
+        4.963
+      ],
+      "nodes": [
+        "DamageFX"
+      ]
+    },
+    {
+      "id": "viking_longboat",
+      "name": "Viking Longboat",
+      "civilization": "vikings",
+      "category": "ships",
+      "path": "vikings/viking_longboat.glb",
+      "triangles": 584,
+      "bytes": 42292,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        2.974,
+        2.899,
+        5.108
+      ],
+      "nodes": [
+        "WakeFX"
+      ]
+    },
+    {
+      "id": "huskarl",
+      "name": "Huskarl",
+      "civilization": "vikings",
+      "category": "units",
+      "path": "vikings/huskarl.glb",
+      "triangles": 480,
+      "bytes": 34108,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        1.545,
+        1.61,
+        0.652
+      ],
+      "nodes": []
+    },
+    {
+      "id": "ottoman_keep",
+      "name": "Domed Keep",
+      "civilization": "ottomans",
+      "category": "buildings",
+      "path": "ottomans/ottoman_keep.glb",
+      "triangles": 1186,
+      "bytes": 80180,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        4.075,
+        4.25,
+        3.805
+      ],
+      "nodes": [
+        "DamageFX"
+      ]
+    },
+    {
+      "id": "great_turkish_bombard",
+      "name": "Great Turkish Bombard",
+      "civilization": "ottomans",
+      "category": "siege",
+      "path": "ottomans/great_turkish_bombard.glb",
+      "triangles": 596,
+      "bytes": 40688,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        1.916,
+        1.635,
+        3.22
+      ],
+      "nodes": [
+        "MuzzleFX"
+      ]
+    },
+    {
+      "id": "janissary",
+      "name": "Janissary",
+      "civilization": "ottomans",
+      "category": "units",
+      "path": "ottomans/janissary.glb",
+      "triangles": 462,
+      "bytes": 33280,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        1.256,
+        1.83,
+        0.892
+      ],
+      "nodes": [
+        "MuzzleFX"
+      ]
+    },
+    {
+      "id": "japanese_keep",
+      "name": "Tenshu Castle",
+      "civilization": "japanese",
+      "category": "buildings",
+      "path": "japanese/japanese_keep.glb",
+      "triangles": 1060,
+      "bytes": 75864,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        3.73,
+        4.332,
+        4.06
+      ],
+      "nodes": [
+        "DamageFX"
+      ]
+    },
+    {
+      "id": "samurai",
+      "name": "Samurai",
+      "civilization": "japanese",
+      "category": "units",
+      "path": "japanese/samurai.glb",
+      "triangles": 596,
+      "bytes": 42040,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        1.559,
+        2.14,
+        0.638
+      ],
+      "nodes": []
+    },
+    {
+      "id": "yumi_archer",
+      "name": "Yumi Archer",
+      "civilization": "japanese",
+      "category": "units",
+      "path": "japanese/yumi_archer.glb",
+      "triangles": 536,
+      "bytes": 39032,
+      "surfaces": 2,
+      "faction_material": "FactionColor",
+      "size_xyz": [
+        1.137,
+        2.226,
+        1.382
+      ],
+      "nodes": [
+        "ProjectileFX"
+      ]
+    }
+  ]
+}

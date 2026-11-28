@@ -1,0 +1,8 @@
+/build/
+/verify/
+.godot/
+/client/.android/
+/.codegraph/
+*.jks
+*.keystore
+/server/node_modules/
