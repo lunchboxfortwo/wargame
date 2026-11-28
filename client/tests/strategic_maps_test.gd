@@ -108,7 +108,8 @@ func _check_beacons(map, world: World) -> void:
 	_steps(world, 20)
 	var intruder := world.spawn("peasant", 1, north.position + Vector2(3, 0))
 	_steps(world, 60)
-	_check(north.contested and north.owner == -1 and north.capture_ticks == 20, "A contested capture failed to pause.")
+	_check(north.contested and north.owner == -1 and is_equal_approx(north.capture_progress, 0.5),
+		"A contested capture failed to pause.")
 	world._remove(intruder)
 	_steps(world, 20)
 	_check(north.owner == 0, "Uncontested capture did not complete after forty ticks.")

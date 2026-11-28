@@ -53,7 +53,7 @@ func add_faction(id: int, starting_stock := {}, civ_id := "", playable := true) 
 
 func add_beacon(label: String, point: Vector2) -> void:
 	beacons.append({"name": label, "position": point, "owner": -1, "challenger": -1,
-		"capture_ticks": 0, "income_ticks": 0, "contested": false})
+		"capture_progress": 0.0, "income_ticks": 0, "contested": false})
 
 
 func _step_beacons() -> void:
@@ -72,16 +72,16 @@ func _step_beacons() -> void:
 		if not beacon.contested:
 			if present < 0 or present == beacon.owner:
 				beacon.challenger = -1
-				beacon.capture_ticks = 0
+				beacon.capture_progress = 0.0
 			else:
 				if beacon.challenger != present:
 					beacon.challenger = present
-					beacon.capture_ticks = 0
-				beacon.capture_ticks += 1
-				if beacon.capture_ticks >= BEACON_CAPTURE_TICKS:
+					beacon.capture_progress = 0.0
+				beacon.capture_progress += 1.0 / BEACON_CAPTURE_TICKS
+				if is_equal_approx(beacon.capture_progress, 1.0):
 					# An enemy-held beacon must be neutralized before it can be claimed.
 					beacon.owner = present if beacon.owner < 0 else -1
-					beacon.capture_ticks = 0
+					beacon.capture_progress = 0.0
 					beacon.income_ticks = 0
 					continue
 		if beacon.owner >= 0:
