@@ -425,6 +425,15 @@ func _open(title: String, back_caption: String, back: Callable) -> void:
 	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var header := UI.row(_body)
+	if _page == "browser":
+		var crest := TextureRect.new()
+		crest.texture = preload("res://assets/wargame-icon.png")
+		crest.custom_minimum_size = Vector2(56, 56)
+		crest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		crest.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		crest.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		header.add_child(crest)
 	var identity := UI.column(header, 1)
 	identity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	UI.label(identity, title, 42, Hud.INK, true)

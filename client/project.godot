@@ -3,6 +3,9 @@ config_version=5
 [application]
 config/name="Wargame"
 config/icon="res://assets/wargame-icon.png"
+boot_splash/image="res://assets/wargame-splash.png"
+boot_splash/bg_color=Color(0.08235294, 0.08627451, 0.10588235, 1)
+boot_splash/stretch_mode=0
 run/main_scene="res://game/launcher.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 

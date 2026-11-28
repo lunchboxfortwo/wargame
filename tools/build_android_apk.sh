@@ -119,5 +119,6 @@ if ! grep -q "^package: name='com.wargame.rts' " <<<"$badging" ||
     echo 'Unexpected app ID or native ABIs.' >&2
     exit 1
 fi
+run_godot --script res://tests/android_icons_test.gd -- "$tmp/signed.apk"
 mv -f -- "$tmp/signed.apk" "$target"
 printf 'Verified APK: %s\n' "$target"
