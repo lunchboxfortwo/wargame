@@ -11,6 +11,10 @@ const Directory := preload("res://net/lobby_directory.gd")
 const Session := preload("res://net/online_session.gd")
 const Maps := preload("res://maps/map_catalog.gd")
 
+const Stage := preload("lobby_stage.gd")
+const CivSkin := preload("civ_hud_theme.gd")
+const Civs := preload("res://data/civilizations.gd")
+
 const CIVS := ["teutons", "vikings", "ottomans", "japanese", "random"]
 const CIV_LABELS := ["Teutons", "Vikings", "Turks/Ottomans", "Japanese", "Random"]
 const SPEEDS := ["normal", "fast"]
@@ -26,7 +30,7 @@ var _directory_revision := 0
 var _listed: Array = []
 var _notice := ""
 var _height := 56.0
-var _shade: ColorRect
+var _shade: Stage
 var _panel: PanelContainer
 var _body: VBoxContainer
 var _status: Label
@@ -55,36 +59,26 @@ func _process(_delta: float) -> void:
 func show_browser() -> void:
 	_page = "browser"
 	_busy = false
-	var prefs := Prefs.load_values()
-	_open("Online Lobbies", "Offline Skirmish", _go_offline)
-	var split := UI.column(_body, 14)
-	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var directory := UI.column(split)
-	directory.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var identity := UI.column(directory, 8)
-	_nickname = _field(identity, "Nickname", prefs.nickname, 24)
-	_server = _field(identity, "Lobby server URL", prefs.server)
-	_nickname.focus_exited.connect(_save_identity)
-	_server.focus_exited.connect(_connect_server)
-	_server.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_URL
-	_server.text_submitted.connect(func(_value): _connect_server())
-	var list_header := UI.row(directory)
-	var room_heading := UI.label(list_header, "Open Rooms", 24, Hud.INK, true)
-	room_heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	UI.button(list_header, "Refresh", _connect_server, _height, 100.0)
-	_room_list = UI.column(directory, 6)
-	_room_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var card := UI.panel(split, 14, 14)
-	var shortcuts := UI.column(card, 12)
-	UI.label(shortcuts, "Join by Code", 23, Hud.INK, true)
-	var join := UI.row(shortcuts, 6)
-	_code = _field(join, "Room code", "", 4)
-	_code.placeholder_text = "ABCD"
+	_open("WARGAME", "Skirmish", _go_offline)
+	_nickname = _shade.nickname
+	_server = _shade.server
+	_shade.on_save = _connect_server
+	var shortcuts := Stage.section(_body, "Join by room code", "4 letters")
+	var join := UI.row(shortcuts)
+	_code = LineEdit.new()
+	_code.max_length = 4
+	_code.placeholder_text = "Room code"
+	_code.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UI.target(_code, _height)
+	join.add_child(_code)
 	_code.text_submitted.connect(func(_value): _quick_join())
-	var join_button := UI.button(join, "Join", _quick_join, _height, 75.0)
-	join_button.size_flags_vertical = Control.SIZE_SHRINK_END
-	UI.label(shortcuts, "Host a Room", 23, Hud.INK, true)
-	UI.button(shortcuts, "Create Lobby", _show_create, _height, 0.0, true)
+	UI.button(join, "Join", _quick_join, _height, 100, true)
+	var directory := Stage.section(_body, "Open rooms")
+	var refresh := UI.button(directory.get_child(0), "Refresh", _connect_server, _height)
+	refresh.tooltip_text = "Refresh open rooms"
+	_room_list = UI.column(directory, 6)
+	var host := UI.button(_shade.footer, "Create Lobby", _show_create, _height, 0, true)
+	UI.face(host, "HOST OPEN ROOM").add_theme_color_override("font_color", Color("#251d11"))
 	_fill_rooms([])
 	_connect_server()
 	_layout()
@@ -94,17 +88,25 @@ func _show_create() -> void:
 	if _busy:
 		return
 	_save_identity()
-	if _nickname.text.strip_edges().is_empty():
-		_show_notice(UI.error_caption("invalid_name"))
+	if not _shade.valid_identity():
 		return
 	_connect_server()
 	_page = "create"
 	_open("Create Lobby", "Back to Lobbies", show_browser)
-	var fields := UI.column(_body)
+	var fields := Stage.section(_body, "Room configuration")
 	var map := _field_options(fields, "Map", Maps.NAMES.values())
-	var speed := _field_options(fields, "Speed", ["Normal", "Fast"])
+	var hero := Stage.picture(fields, _map_texture(Maps.NAMES.keys()[map.selected]), Vector2(0, 138))
+	hero.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	map.item_selected.connect(func(index):
+		var id: String = Maps.NAMES.keys()[index]
+		hero.texture = _map_texture(id)
+		get_parent().settings.map = id
+		get_parent().preview_map())
+	map.select(Maps.NAMES.keys().find(get_parent().settings.map))
+	hero.texture = _map_texture(get_parent().settings.map)
+	var speed := _field_options(fields, "Game speed", ["Normal", "Fast"])
 	var bots := _field_options(fields, "Bots", ["0", "1", "2", "3"])
-	_create_button = UI.button(_body, "Create Open Room", func():
+	_create_button = UI.button(_shade.footer, "Create Open Room", func():
 		_create_room(Maps.NAMES.keys()[map.selected], SPEEDS[speed.selected], bots.selected), _height, 0.0, true)
 	_layout()
 
@@ -192,11 +194,15 @@ func _fill_rooms(rooms: Array) -> void:
 	for room: Dictionary in open_rooms:
 		var card := UI.panel(_room_list, 12, 4)
 		var entry := UI.row(card)
+		var preview := Stage.picture(entry, _map_texture(room.mapId), Vector2(104, 68))
+		preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		var details := UI.column(entry, 0)
 		details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		UI.label(details, "%s  ·  %s" % [room.code, room.hostName], 19)
-		UI.label(details, "%s  ·  %s  ·  %d/%d seats" % [
-			room.mapName, String(room.gameSpeed).capitalize(), room.playerCount, room.maxPlayers], 14, Hud.MUTED)
+		UI.label(details, "%s  ·  %d/%d seats" % [room.mapName, room.playerCount, room.maxPlayers], 16, Hud.MUTED)
+		var badge := UI.panel(entry, 6, 3)
+		badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		UI.label(badge, String(room.gameSpeed).capitalize(), 14, Hud.AMBER).text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 		UI.button(entry, "Join", _join.bind(room.roomId), _height, 86.0, true)
 	if open_rooms.is_empty():
 		UI.label(_room_list, "No open rooms", 17, Hud.MUTED)
@@ -204,6 +210,8 @@ func _fill_rooms(rooms: Array) -> void:
 
 func _quick_join() -> void:
 	if _busy:
+		return
+	if not _shade.valid_identity():
 		return
 	var code := _code.text.strip_edges().to_upper()
 	var letters := code.to_utf8_buffer()
@@ -237,8 +245,7 @@ func _join(room_id: String, token := "") -> void:
 		if _busy:
 			return
 		_save_identity()
-		if _nickname.text.strip_edges().is_empty():
-			_show_notice(UI.error_caption("invalid_name"))
+		if not _shade.valid_identity():
 			return
 	session = Session.new()
 	add_child(session)
@@ -272,20 +279,19 @@ func _show_ready() -> void:
 	_page = "ready"
 	_open("Room " + session.room.code, "Leave Room", _leave_room)
 	var split := UI.column(_body, 14)
-	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var roster_card := UI.panel(split, 12, 8)
 	roster_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var roster_column := UI.column(roster_card, 6)
-	UI.label(roster_column, "Players", 23, Hud.INK, true)
+	UI.label(roster_column, "Team roster", 23, Hud.INK, true)
 	_roster = UI.column(roster_column, 6)
 	_roster.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var settings := UI.panel(split, 14, 12)
 	var own := UI.column(settings)
-	UI.label(own, "Your Faction", 23, Hud.INK, true)
+	UI.label(own, "Your loadout", 23, Hud.INK, true)
 	_ready_options = UI.column(own, 7)
 	_actions = HFlowContainer.new()
 	_actions.add_theme_constant_override("h_separation", 7)
-	own.add_child(_actions)
+	_shade.footer.add_child(_actions)
 	UI.label(own, session.room.mapName + "  ·  " + String(session.room.gameSpeed).capitalize(), 16, Hud.MUTED)
 	_roster_signature = []
 	_fill_ready()
@@ -316,33 +322,52 @@ func _fill_ready() -> void:
 		swatch.color = Color(seat.color)
 		swatch.custom_minimum_size.x = 5
 		line.add_child(swatch)
+		var skin := CivSkin.new(seat.civ)
+		var portrait := skin.model(Civs.config(seat.civ).keep) if seat.civ in Civs.IDS else preload("res://assets/wargame-icon.png")
+		Stage.picture(line, portrait, Vector2(62, 60))
 		var name_block := UI.column(line, 0)
 		name_block.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var role := " · You" if seat.id == me.id else ""
 		role += " · Host" if seat.id == session.room.hostId else (" · Bot" if seat.bot else "")
 		UI.label(name_block, seat.name + role, 17)
 		UI.label(name_block, "%s  ·  Team %d" % [CIV_LABELS[CIVS.find(seat.civ)], seat.team], 14, Hud.MUTED)
-		var readiness := "Ready" if seat.ready else "Not ready"
-		var connection := "AI" if seat.bot else String(seat.connection).capitalize()
-		var state := UI.label(line, connection + " · " + readiness, 14, Hud.AMBER if seat.ready else Hud.MUTED)
-		state.custom_minimum_size.x = 122
-		state.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		var readiness := "Bot" if seat.bot else ("Ready" if seat.ready else "Picking")
+		if not seat.bot and seat.connection != "connected":
+			readiness = String(seat.connection).capitalize()
+		var pill := UI.panel(line, 9, 2)
+		pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		UI.label(pill, readiness, 15, Hud.AMBER).text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 		if host and seat.bot:
 			var remove := UI.button(line, "Remove", session.remove_bot.bind(seat.id), _height, 79.0)
 			remove.disabled = not connected
-	var civ := _field_options(_ready_options, "Civilization", CIV_LABELS)
-	var team := _field_options(_ready_options, "Team", ["1", "2", "3", "4"])
-	var color := _field_options(_ready_options, "Color", COLOR_NAMES)
-	civ.select(CIVS.find(me.civ))
-	team.select(int(me.team) - 1)
-	color.select(Session.COLORS.find(me.color))
-	for index in Session.COLORS.size():
-		color.set_item_disabled(index, Session.COLORS[index] in taken)
-	for picker: OptionButton in [civ, team, color]:
-		picker.disabled = not connected
-		picker.item_selected.connect(func(_index):
-			session.change_player(CIVS[civ.selected], team.selected + 1, Session.COLORS[color.selected])
-		)
+	for unused in range(players.size(), int(session.room.maxPlayers)):
+		UI.label(_roster, "Open seat", 16, Hud.MUTED)
+	var crests := UI.row(_ready_options, 5)
+	for id: String in CIVS:
+		var chip := UI.button(crests, "?" if id == "random" else "", session.change_player.bind(id, me.team, me.color), _height)
+		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		chip.disabled = not connected
+		chip.tooltip_text = id.capitalize()
+		if id != "random":
+			chip.icon = CivSkin.new(id).texture("crest")
+			chip.expand_icon = true
+			chip.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_mark_selected(chip, id == me.civ)
+	var teams := UI.row(_ready_options, 5)
+	UI.label(teams, "Team", 16).custom_minimum_size.x = 58
+	for team in range(1, 5):
+		var chip := UI.button(teams, str(team), session.change_player.bind(me.civ, team, me.color), _height)
+		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		chip.disabled = not connected
+		_mark_selected(chip, team == me.team)
+	var colors := UI.row(_ready_options, 5)
+	UI.label(colors, "Color", 16).custom_minimum_size.x = 58
+	for i in Session.COLORS.size():
+		var color: String = Session.COLORS[i]
+		var chip := UI.button(colors, COLOR_NAMES[i], session.change_player.bind(me.civ, me.team, color), _height)
+		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		chip.disabled = not connected or color in taken
+		_mark_selected(chip, color == me.color)
 	var ready := UI.button(_actions, "Unready" if me.ready else "Ready", session.set_player_ready.bind(not me.ready), _height)
 	ready.disabled = not connected
 	ready.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -402,74 +427,50 @@ func _open(title: String, back_caption: String, back: Callable) -> void:
 		remove_child(_shade)
 		_shade.queue_free()
 	_notice = ""
-	_height = Hud.touch_height(get_viewport(), get_window())
-	_shade = ColorRect.new()
-	_shade.color = Color("#10151a8c")
-	_shade.theme = UI.theme_for(_height)
+	_shade = Stage.new()
 	add_child(_shade)
-	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_panel = UI.panel(_shade, 22, 17)
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.follow_focus = true
-	_panel.add_child(scroll)
-	_body = UI.column(scroll, 13)
-	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var header := UI.row(_body)
+	_height = _shade.height
+	_panel = _shade.frame
+	_body = _shade.body
+	_shade.heading(title, "Online lobbies", _page == "browser")
+	_status = _shade.subtitle
 	if _page == "browser":
-		var crest := TextureRect.new()
-		crest.texture = preload("res://assets/wargame-icon.png")
-		crest.custom_minimum_size = Vector2(56, 56)
-		crest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		crest.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		crest.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		header.add_child(crest)
-	var identity := UI.column(header, 1)
-	identity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	UI.label(identity, title, 42, Hud.INK, true)
-	_status = UI.label(identity, "", 16, Hud.AMBER)
-	_status.custom_minimum_size.y = 24
-	var navigation := UI.row(_body, 7)
-	Audio.toggle_button(UI.button(navigation, "Audio On", Callable(), _height, 104.0))
-	_back = UI.button(navigation, back_caption, back, _height, 145.0)
-	_back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var rule := ColorRect.new()
-	rule.color = Color("#d4af3770")
-	rule.custom_minimum_size.y = 1
-	_body.add_child(rule)
+		_shade.navigation(true, back, _quick_play)
+	else:
+		_back = UI.button(_shade.header, back_caption, back, _height)
+
+
+func _quick_play() -> void:
+	if _busy:
+		return
+	var launcher = get_parent()
+	_go_offline()
+	launcher.menu.quick_play()
+
+
+func _map_texture(id: String) -> Texture2D:
+	return load("res://assets/ui/maps/%s.png" % id) if id in Maps.NAMES else null
+
+
+func _mark_selected(chip: Button, active: bool) -> void:
+	if active:
+		chip.add_theme_stylebox_override("normal", UI.style(Color("#51412d"), Hud.AMBER, 8, 4))
 
 
 func _show_notice(caption: String) -> void:
 	_notice = caption
 	_status.text = caption
+	if caption == "Connected to lobby server":
+		_status.text = "●  Server live  ·  " + _nickname.text.strip_edges()
+		_status.add_theme_color_override("font_color", Color("#b8e5af"))
+	else:
+		_status.add_theme_color_override("font_color", Hud.AMBER)
 
 
 func _layout() -> void:
-	if not _panel:
-		return
-	var safe := Hud.safe_area(get_viewport(), get_window()).grow(-16)
-	var height := Hud.touch_height(get_viewport(), get_window())
-	if height != _height:
-		_height = height
-		_shade.theme = UI.theme_for(height)
-		UI.resize_targets(_shade, height)
-	var size := safe.size.min(Vector2(680, 920 if _page != "create" else 600))
-	_panel.size = size
-	_panel.position = (safe.get_center() - size / 2).round()
-
-
-func _field(parent: Node, caption: String, value: String, limit := 0) -> LineEdit:
-	var field := UI.column(parent, 4)
-	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	UI.label(field, caption, 15, Hud.MUTED)
-	var input := LineEdit.new()
-	input.max_length = limit
-	input.text = value
-	UI.target(input, _height)
-	field.add_child(input)
-	return input
+	if _shade:
+		_shade.layout()
+		_height = _shade.height
 
 
 func _field_options(parent: Node, caption: String, labels: Array) -> OptionButton:

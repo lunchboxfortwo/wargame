@@ -28,6 +28,8 @@ func _capture() -> void:
 	_launcher = Launcher.instantiate()
 	root.add_child(_launcher)
 	await _frames(6)
+	_launcher.menu._pick("player")
+	await _frames(2)
 	if not await _save("chunk4-civ-picker.png"):
 		return
 
