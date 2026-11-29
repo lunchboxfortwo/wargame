@@ -2,6 +2,16 @@ extends SceneTree
 
 const Sfx := preload("res://audio/sfx.gd")
 const Prefs := preload("res://net/preferences.gd")
+const Catalog := preload("res://data/roster.gd")
+const Civs := preload("res://data/civilizations.gd")
+const Map := preload("res://maps/archipelago_river.tscn")
+const OnlineMatch := preload("res://game/online_match.gd")
+
+class TestSession extends "res://net/online_session.gd":
+	func _send(_message: Dictionary) -> bool:
+		return true
+
+var _failures := 0
 
 
 func _initialize() -> void:
@@ -41,9 +51,155 @@ func _run() -> void:
 		quit(1)
 		return
 	Sfx.play_music("")
+	_voice_assets()
+	if _failures == 0:
+		_voice_playback()
+		_skirmish_voices()
+		_online_voices()
+	Sfx._service()._voice_player.stream = null
 	await create_timer(0.08).timeout
-	print("Audio checks passed (deterministic effects, looping menu and battle music, switching and persisted controls).")
-	quit()
+	if _failures == 0:
+		print("Audio checks passed (effects, music, voice banks, mute and match input).")
+	quit(1 if _failures else 0)
+
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		_failures += 1
+		push_error(message)
+
+
+func _voice_assets() -> void:
+	var kinds := Catalog.UNITS.keys()
+	for civ: String in Civs.IDS:
+		kinds.append_array(Civs.config(civ).unique_units.keys())
+	var checked := {}
+	for kind: String in kinds:
+		var bank: String = Sfx.Voices.UNIT_BANKS.get(kind, "")
+		_check(not bank.is_empty(), "Missing voice bank for " + kind)
+		if bank.is_empty():
+			continue
+		for intent in ["select", "move", "attack", "attack_move", "gather", "build", "repair", "hold", "board", "deploy", "pack"]:
+			var clips := Sfx.Voices.clips(bank, intent)
+			_check(clips[0] != clips[1], "Missing voice variation for %s/%s" % [kind, intent])
+			for clip in clips:
+				if checked.has(clip):
+					continue
+				checked[clip] = true
+				var stream := load(clip) as AudioStreamOggVorbis
+				_check(stream != null and stream.get_length() > 0.12 and stream.get_length() < 1.3,
+					"Missing or invalid voice clip " + clip)
+	for kind in ["teutonic_knight", "huskarl", "viking_longboat", "great_turkish_bombard", "samurai"]:
+		_check(Sfx.Voices.UNIT_BANKS.get(kind) == kind, "Missing signature voice for " + kind)
+
+
+func _voice_playback() -> void:
+	var audio := Sfx._service()
+	var player: AudioStreamPlayer = audio._voice_player
+	var had_preferences := FileAccess.file_exists(Prefs.PATH)
+	var saved_muted: bool = Prefs.load_values().muted
+	Sfx.play_voice("archer", "select")
+	var first: AudioStream = player.stream
+	_check(first != null and player.playing and player.max_polyphony == 1, "Voice did not start on the single voice player.")
+	player.stop()
+	Sfx.play_voice("archer", "select")
+	_check(player.stream == first and not player.playing and audio._voice_ready_at > Time.get_ticks_msec(),
+		"Voice replayed during cooldown.")
+	audio._voice_ready_at = 0
+	Sfx.play_voice("archer", "select")
+	var second: AudioStream = player.stream
+	_check(second != first and player.playing, "Voice repeated the previous clip.")
+	audio._voice_ready_at = 0
+	Sfx.play_voice("peasant", "move")
+	_check(player.stream == second and player.playing, "A new bark interrupted a line still playing.")
+	audio._toggle()
+	Sfx.play_voice("peasant", "move")
+	_check(audio.muted and player.stream == second and not player.playing, "Audio Off did not stop and suppress voice playback.")
+	if had_preferences:
+		Prefs.save_muted(saved_muted)
+	else:
+		DirAccess.remove_absolute(Prefs.PATH)
+	audio.muted = false
+	_clear_voice()
+
+
+func _clear_voice() -> void:
+	var audio := Sfx._service()
+	audio._voice_player.stop()
+	audio._voice_ready_at = 0
+	audio._last_voice = ""
+	audio._voice_history.clear()
+
+
+func _expect_voice(kind: String, intent: String) -> void:
+	var audio := Sfx._service()
+	var clips := Sfx.Voices.clips(Sfx.Voices.UNIT_BANKS[kind], intent)
+	_check(audio._voice_player.playing and audio._last_voice == clips[0], "Expected a voice bark for %s/%s." % [kind, intent])
+	_clear_voice()
+
+
+func _skirmish_voices() -> void:
+	var map := Map.instantiate()
+	root.add_child(map)
+	var game = map.skirmish
+	_check(Sfx._service()._last_voice.is_empty(), "Skirmish startup selected a speaker before player input.")
+	game.select_idle()
+	_expect_voice("peasant", "select")
+	game.select_army()
+	var lead: String = game.primary_actor().kind
+	_expect_voice(lead, "select")
+	game.squad_order("Hold")
+	_expect_voice(lead, "hold")
+	game._select([])
+	game.arm_placement("wooden_wall_segment")
+	game._preview_start = Vector2i(-60, 1)
+	game._preview_end = Vector2i(-58, 1)
+	game._update_plan()
+	_check(Sfx._service()._last_voice.is_empty(), "Previewing a building dispatched a voice bark.")
+	game.confirm_placement()
+	_expect_voice("peasant", "build")
+	map.free()
+
+
+func _online_voices() -> void:
+	var map := Map.instantiate()
+	map.preview_only = true
+	root.add_child(map)
+	var session := TestSession.new()
+	map.add_child(session)
+	session.status = "connected"
+	session.tick = 0
+	session.bounds = Vector2(192, 140)
+	session.player_id = "host"
+	session.room = {"code": "VOICE", "gameSpeed": "normal", "players": [
+		{"id": "host", "color": session.COLORS[0], "team": 0, "resolvedCiv": "teutons"},
+		{"id": "guest", "color": session.COLORS[1], "team": 1, "resolvedCiv": "vikings"},
+	]}
+	for entry in [[1, "host", "keep", 38, 65], [2, "host", "villager", 46, 65],
+			[3, "host", "scout", 48, 70], [4, "guest", "keep", 154, 75], [5, "guest", "scout", 57, 70]]:
+		session.entities[str(entry[0])] = {"id": str(entry[0]), "ownerId": entry[1], "kind": entry[2],
+			"x": entry[3], "z": entry[4], "hp": 100, "maxHp": 100, "nextAttackTick": 0, "order": null}
+	var game := OnlineMatch.new()
+	game.map = map
+	game.camera = map._camera
+	game.session = session
+	map.add_child(game)
+	game.camera.frame(game.world.actors[3].position, 32.0, true)
+	_check(Sfx._service()._last_voice.is_empty(), "Online snapshot played a voice bark.")
+	game._tap(game.screen_center(3))
+	_expect_voice("light_cavalry", "select")
+	var open_ground: Vector2 = game.camera.unproject_position(map.ground_position(Vector2(-48, 8)))
+	game._tap(open_ground)
+	_check(not session._queue.is_empty() and session._queue.back().kind == "Move", "Online Move was not submitted.")
+	_expect_voice("light_cavalry", "move")
+	game._tap(game.screen_center(5))
+	_check(not session._queue.is_empty() and session._queue.back().kind == "Attack", "Online Attack was not submitted.")
+	_expect_voice("light_cavalry", "attack")
+	game.placement_kind = "house"
+	game._preview_end = Vector2i(-56, 4)
+	_check(game._commit_placement() and session._queue.back().kind == "Build", "Online Build was not submitted.")
+	_expect_voice("peasant", "build")
+	map.free()
 
 
 func _music() -> bool:

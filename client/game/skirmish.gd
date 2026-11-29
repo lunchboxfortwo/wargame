@@ -157,8 +157,7 @@ func squad_order(order: String) -> void:
 		attack_mode = not attack_mode
 	else:
 		attack_mode = false
-		world.order_units(0, selected, order.to_lower())
-		Audio.play("order")
+		_issue_order(order.to_lower())
 	hud.refresh()
 
 
@@ -168,7 +167,17 @@ func upgrade() -> void:
 
 
 func toggle_deploy() -> void:
+	var speaker: Actor
+	var intent := ""
+	for id in selected:
+		var actor: Actor = world.actors.get(id)
+		if _can_speak(actor) and actor.definition.has("deploy_ticks") and actor.deploy_state in ["packed", "deployed"]:
+			speaker = actor
+			intent = "deploy" if actor.deploy_state == "packed" else "pack"
+			break
 	world.toggle_deploy(0, selected)
+	if speaker:
+		Audio.play_voice(speaker.kind, intent)
 	hud.refresh()
 
 
@@ -220,6 +229,27 @@ func _near_order_target(point: Vector2, gather: bool) -> Actor:
 	return best
 
 
+func _issue_order(order: String, point := Vector2.ZERO, target_id := 0) -> void:
+	world.order_units(0, selected, order, point, target_id)
+	Audio.play("order")
+	if order == "stop":
+		return
+	for id in selected:
+		var actor: Actor = world.actors.get(id)
+		if _can_speak(actor) and (actor.order == order or (order == "gather" and actor.order == "deliver")):
+			Audio.play_voice(actor.kind, order)
+			break
+
+
+func _board_units(ship_id: int, passengers: Array, speaker: Actor) -> void:
+	world.board(0, ship_id, passengers)
+	for id in passengers:
+		var actor: Actor = world.actors.get(id)
+		if _can_speak(actor) and actor.order == "board" and actor.target == ship_id:
+			Audio.play_voice(speaker.kind if _can_speak(speaker) else actor.kind, "board")
+			break
+
+
 func _tap(screen: Vector2) -> void:
 	if not placement_kind.is_empty():
 		return
@@ -230,44 +260,37 @@ func _tap(screen: Vector2) -> void:
 		actor = _near_order_target(point, not attack_mode and has_worker())
 	if boarding_ship != 0:
 		if actor and actor.faction == 0 and actor.is_unit() and not actor.is_naval():
-			world.board(0, boarding_ship, [actor.id])
+			_board_units(boarding_ship, [actor.id], world.actors.get(boarding_ship))
 		else:
 			boarding_ship = 0
 	elif attack_mode and primary and primary.is_unit():
 		var enemy := actor and actor.faction >= 0 and not world.allied(0, actor.faction)
-		world.order_units(0, selected, "attack" if enemy else "attack_move", point, actor.id if enemy else 0)
-		Audio.play("order")
+		_issue_order("attack" if enemy else "attack_move", point, actor.id if enemy else 0)
 		battle.pulse(actor.position if enemy else point, true)
 		attack_mode = false
 	elif actor and actor.faction == 0:
 		if primary and primary.is_unit() and not primary.is_naval() and actor.definition.has("capacity"):
-			world.board(0, actor.id, selected)
+			_board_units(actor.id, selected, null)
 			_select([actor.id])
 		elif primary and has_worker() and actor.kind == "wheat_farm":
-			world.order_units(0, selected, "gather", actor.position, actor.id)
-			Audio.play("order")
+			_issue_order("gather", actor.position, actor.id)
 			battle.pulse(actor.position, false)
 		elif primary and has_worker() and (not actor.is_unit() or actor.is_naval()) and actor.hp < actor.max_hp:
-			world.order_units(0, selected, "repair", actor.position, actor.id)
-			Audio.play("order")
+			_issue_order("repair", actor.position, actor.id)
 		elif primary and primary.is_unit() and actor.is_wall():
-			world.order_units(0, selected, "move", actor.position)
-			Audio.play("order")
+			_issue_order("move", actor.position)
 			battle.pulse(actor.position, false)
 		else:
 			_select_tap(actor, screen)
 	elif primary and primary.is_unit():
 		if actor and actor.faction >= 0:
-			world.order_units(0, selected, "attack", actor.position, actor.id)
-			Audio.play("order")
+			_issue_order("attack", actor.position, actor.id)
 			battle.pulse(actor.position, true)
 		elif actor and not actor.resource.is_empty() and has_worker():
-			world.order_units(0, selected, "gather", actor.position, actor.id)
-			Audio.play("order")
+			_issue_order("gather", actor.position, actor.id)
 			battle.pulse(actor.position, false)
 		else:
-			world.order_units(0, selected, "move", point)
-			Audio.play("order")
+			_issue_order("move", point)
 			battle.pulse(point, false)
 	elif not actor:
 		_select([])

@@ -197,16 +197,19 @@ func _tap(screen: Vector2) -> void:
 	if units.is_empty():
 		_select([])
 		return
+	var speaker: Actor = world.actors[int(units[0])]
 	if actor and not world.allied(_own_faction, actor.faction):
 		if session.command({"kind": "Attack", "unitIds": units, "targetId": str(actor.id)}):
 			battle.pulse(actor.position, true)
 			Audio.play("order")
+			Audio.play_voice(speaker.kind, "attack")
 		return
 	var point: Vector2 = map.pick_ground(screen)
 	var target := _server_target(point)
 	if session.command({"kind": "Move", "unitIds": units, "x": target.x, "z": target.y}):
 		battle.pulse(_world_point(target), false)
 		Audio.play("order")
+		Audio.play_voice(speaker.kind, "move")
 
 
 func _sync_seats() -> void:
@@ -305,7 +308,10 @@ func _commit_placement() -> bool:
 		"x": int(target.x), "z": int(target.y)}
 	if wall:
 		command.start = {"x": int(start.x), "z": int(start.y)}
-	return session.command(command)
+	if not session.command(command):
+		return false
+	Audio.play_voice(builder.kind, "build")
+	return true
 
 
 func _check_result() -> void:
