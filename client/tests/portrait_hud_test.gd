@@ -5,6 +5,7 @@ const Civs := preload("res://data/civilizations.gd")
 const Directory := preload("res://net/lobby_directory.gd")
 const Prefs := preload("res://net/preferences.gd")
 const Audio := preload("res://audio/sfx.gd")
+const RANGE_COST := preload("res://data/roster.gd").BUILDINGS["shooting_range"].cost
 const HOT_BUTTONS := ["Select", "Build", "Idle", "Army", "Keep"]
 const ORDERS := ["Attack-Move", "Hold", "Stop"]
 
@@ -169,11 +170,12 @@ func _build_feedback(game) -> void:
 	stock.Wood = 0
 	var range_card := hud._body.find_child("shooting_range", true, false) as Button
 	_tap(range_card.get_global_rect().get_center())
-	_check(hud._build_notice.text.contains("Need 65 Wood more") and game.placement_kind.is_empty(),
+	var shortfall := "Need %d Wood more" % RANGE_COST.Wood
+	_check(hud._build_notice.text.contains(shortfall) and game.placement_kind.is_empty(),
 		"Unaffordable tile did not show how much Wood was missing.")
 	stock.Wood = wood
 	hud._build_notice_timer.timeout.emit()
-	_check(not hud._build_notice.text.contains("Need 65 Wood"), "The build notice did not clear.")
+	_check(not hud._build_notice.text.contains(shortfall), "The build notice did not clear.")
 	game.back()
 
 
@@ -218,7 +220,7 @@ func _placement(game) -> void:
 	_button(hud, "Military").pressed.emit()
 	hud._body.find_child("shooting_range", true, false).pressed.emit()
 	await _frames()
-	_check(hud._title.text == "Shooting Range" and hud._detail.text.contains("65 Wood")
+	_check(hud._title.text == "Shooting Range" and hud._detail.text.contains("%d Wood + %d Metal" % [RANGE_COST.Wood, RANGE_COST.Metal])
 		and hud._detail.text.contains("Tap or drag"), "Placement did not immediately explain cost and positioning.")
 	_check_rail(hud, HOT_BUTTONS, root.get_visible_rect())
 	for button in [hud._confirm, _button(hud, "✕")]:
@@ -256,9 +258,11 @@ func _placement(game) -> void:
 		game.world.actors[id].carrier = carrier_ids[id]
 	_tap(screen)
 	game.toggle_chain()
-	var balance: int = game.world.stock(0).Wood
+	var before: Dictionary = game.world.stock(0).duplicate()
 	_tap(hud._confirm.get_global_rect().get_center())
-	_check(game.world.stock(0).Wood == balance - 65 and game.placement_kind == "shooting_range",
+	var after: Dictionary = game.world.stock(0)
+	_check(after.Wood == before.Wood - RANGE_COST.Wood and after.Metal == before.Metal - RANGE_COST.Metal
+		and game.placement_kind == "shooting_range",
 		"Shooting Range did not confirm by touch and keep Chain active.")
 	_tap(_button(hud, "✕").get_global_rect().get_center())
 	_check(game.plan.is_empty() and game.placement_kind.is_empty(), "Cancel did not clear the ghost.")
