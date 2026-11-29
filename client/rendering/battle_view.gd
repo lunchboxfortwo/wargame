@@ -95,9 +95,13 @@ func sync(delta: float) -> void:
 			var deployed := 0.0
 			if actor.definition.has("deploy_ticks"):
 				var duration: float = actor.definition.deploy_ticks
-				var remaining := clampf(float(actor.deploy_end - world.tick) / duration, 0.0, 1.0)
+				var ticks_left: float = actor.deploy_end - world.tick - world.accumulator / world.TICK_SECONDS
+				var remaining := clampf(ticks_left / duration, 0.0, 1.0)
 				deployed = {"packed": 0.0, "deploying": 1.0 - remaining,
 					"deployed": 1.0, "packing": remaining}[actor.deploy_state]
+				if view.deployed < 0.82 and deployed >= 0.82:
+					_vfx.dust(root.position - model.basis.z.normalized() * 0.65, 1.55)
+				view.deployed = deployed
 			var work := _work_target(actor, view, travel, delta)
 			if work:
 				var aim := actor.position.direction_to(work.position)
@@ -112,15 +116,17 @@ func sync(delta: float) -> void:
 			if motion.engaged and actor.kind in ["archer", "crossbowman", "yumi_archer"]:
 				var until_launch: float = (actor.cooldown - world.accumulator / world.TICK_SECONDS) * world.TICK_SECONDS
 				motion.draw = 1.0 - smoothstep(0.0, 0.24, until_launch)
-			motion.pose(model, travel, actor.definition.speed, work != null, deployed, delta)
+			motion.pose(model, travel, actor.definition.speed, _work_kind(actor, work), deployed, delta)
 			if motion.flash != view.flash:
 				_set_hit_flash(model, motion.flash)
 				view.flash = motion.flash
 			if motion.footstep and not actor.rampart:
-				_vfx.dust(root.position - model.basis.z.normalized() * 0.22)
+				var heavy := "SiegeWeapon" in actor.tags
+				_vfx.dust(root.position - model.basis.z.normalized() * (0.50 if heavy else 0.22),
+					1.40 if heavy else 1.0)
 			if motion.striking:
 				var contact: Dictionary = view.contact
-				_vfx.weapon_arc(contact.origin, contact.forward, actor.kind)
+				_vfx.weapon_arc(contact.origin, contact.forward, actor.kind, contact.at)
 				_vfx.impact_sparks(contact.at, -contact.forward, false)
 			if motion.work_impact and work:
 				_work_impact(actor, work)
@@ -168,7 +174,8 @@ func _add_actor(actor: Actor) -> void:
 		"last_hp": actor.hp, "faction": actor.faction, "heading": model.rotation.y}
 	actors[actor.id] = view
 	if actor.is_unit():
-		view.motion = Motion.new(actor.tags, model.scale, actor.id * 0.37)
+		view.motion = Motion.new(actor.tags, model.scale, actor.id * 0.37, actor.kind)
+		view.deployed = 0.0
 		view.flash = false
 		view.build_target = 0
 	if actor.faction < 0:
@@ -328,6 +335,10 @@ func _show_event(event: Dictionary) -> void:
 				else:
 					view.motion.release()
 			if not event.siege:
+				return
+			if event.kind == "catapult":
+				var chassis: Node3D = view.root
+				_vfx.dust(chassis.global_position - view.model.global_basis.z.normalized() * 0.65, 1.75)
 				return
 			var socket := "MuzzleFX" if event.kind == "great_turkish_bombard" else "ProjectileFX"
 			var origin := view.model.find_child(socket, true, false) as Node3D
@@ -496,14 +507,31 @@ func _work_target(actor: Actor, view: Dictionary, travel: float, delta: float) -
 		if actor.position.distance_to(target.position) <= target.radius() + reach:
 			_construction[target.id].started = true
 			return target
-	if target and actor.position.distance_to(target.position) <= target.radius() + reach 			and travel <= float(actor.definition.speed) * delta * 0.20:
+	if target and actor.position.distance_to(target.position) <= target.radius() + reach \
+			and travel <= float(actor.definition.speed) * delta * 0.20:
 		return target
 	return null
+
+
+func _work_kind(worker: Actor, target: Actor) -> String:
+	if not target:
+		return ""
+	if worker.order != "gather":
+		return "hammer"
+	if target.kind == "fish_shoal":
+		return "fish"
+	if target.kind == "wheat_farm":
+		return "harvest"
+	return "mine" if target.resource in ["Gold", "Metal"] else "chop"
 
 
 func _work_impact(worker: Actor, target: Actor) -> void:
 	var direction := target.position.direction_to(worker.position)
 	var forward := Vector3(direction.x, 0.0, direction.y)
+	if target.kind == "fish_shoal":
+		var hull: Node3D = actors[worker.id].root
+		_vfx.fishing_splash(hull.global_position - forward * 0.85, -forward)
+		return
 	var at := _actor_position(target) + forward * (target.radius() + 0.24) + Vector3.UP * 0.75
 	var resource := target.resource if worker.order == "gather" else ""
 	_vfx.work_burst(at, forward, resource)

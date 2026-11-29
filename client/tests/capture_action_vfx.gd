@@ -32,13 +32,17 @@ func _capture() -> void:
 	_game.hud.hide()
 	_game.overlay.hide()
 	_world = _game.world
+	_world.add_faction(3, {}, "ottomans")
 	await process_frame
 	await _combat()
 	if not await _save("portrait-combat.png"):
 		quit(1)
 		return
 	await _workers()
-	quit(0 if await _save("portrait-workers.png") else 1)
+	var saved := await _save("portrait-workers.png")
+	_map.queue_free()
+	await process_frame
+	quit(0 if saved else 1)
 
 
 func _combat() -> void:
@@ -52,6 +56,9 @@ func _combat() -> void:
 	var house := _spawn("house", 1, center + Vector2(0.9, 2.6))
 	var bow := _spawn("archer", 0, center + Vector2(6.5, -1.0))
 	var crossbow := _spawn("crossbowman", 0, center + Vector2(5.8, 0.8))
+	var catapult := _spawn("catapult", 0, center + Vector2(7, 3.25))
+	var bombard := _spawn("great_turkish_bombard", 3, center + Vector2(-6.4, -1.0), Vector2.RIGHT)
+	bombard.deploy_state = "deployed"
 	_game.battle.sync(0.0)
 	_world.strike(sword, spear, sword.definition.attack)
 	_world.strike(spear, sword, spear.definition.attack)
@@ -61,6 +68,9 @@ func _combat() -> void:
 		if frame == 1:
 			_world.strike(bow, target, bow.definition.attack)
 			_world.strike(crossbow, house, crossbow.definition.attack)
+		if frame == 9:
+			_world.strike(catapult, house, catapult.definition.attack)
+			_world.strike(bombard, spear, bombard.definition.attack)
 		for shot in _world.projectiles:
 			shot.elapsed += STEP / _world.TICK_SECONDS
 		_game.battle.sync(STEP)
@@ -87,6 +97,11 @@ func _workers() -> void:
 	var builder := _spawn("peasant", 0, site.position + Vector2(0.95, 1.80))
 	builder.order = "build"
 	builder.build_sites.append(site.id)
+	var farm := _spawn("wheat_farm", 0, center + Vector2(-6.9, -3.65))
+	farm.supply = 100
+	var farmer := _spawn("peasant", 0, farm.position + Vector2(-0.65, 1.9), Vector2.UP)
+	farmer.order = "gather"
+	farmer.source = farm.id
 	var carriers: Array[Actor] = []
 	for i in 4:
 		var carrier := _spawn("peasant", 0, center + Vector2(5.0 - i * 1.60, 0.55 - i * 0.67), Vector2(-0.8, -0.6))
@@ -95,7 +110,7 @@ func _workers() -> void:
 		carrier.order = "deliver"
 		carriers.append(carrier)
 	_game.battle.sync(0.0)
-	for frame in 23:
+	for frame in 25:
 		for carrier in carriers:
 			carrier.position += carrier.facing * STEP * 1.4
 		_game.battle.sync(STEP)

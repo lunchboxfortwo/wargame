@@ -40,6 +40,9 @@ func _run() -> void:
 	_frames(game, 23)
 	_check(absf(worker_model.rotation.x) < 0.001, "Harvest pose lingered after stopping.")
 
+	_check_economy(game)
+	_check_siege(game)
+
 	var blade = game.world.spawn("swordsman", 0, Vector2(-15, -1))
 	var opponent = game.world.spawn("spearman", 1, Vector2(-14, -1))
 	game.battle.sync(0.0)
@@ -117,6 +120,83 @@ func _run() -> void:
 	if failures == 0:
 		print("Unit view checks passed (movement, combat, work, cargo, damage and death).")
 	quit(1 if failures else 0)
+
+
+func _check_economy(game) -> void:
+	var world = game.world
+	for task in [["gold_ore", "Gold"], ["metal_ore", "Metal"], ["wheat_farm", "Food"], ["fish_shoal", "Food"]]:
+		var source
+		if task[0] == "wheat_farm":
+			source = world.spawn("wheat_farm", 0, Vector2(-36, 15))
+			source.supply = 100
+		else:
+			source = world.add_source(task[0], Vector2(-36, 15), task[1], 100)
+		var fishing: bool = task[0] == "fish_shoal"
+		var worker = world.spawn("fishing_boat" if fishing else "peasant", 0, source.position - Vector2.DOWN)
+		world.order_units(0, [worker.id], "gather", source.position, source.id)
+		game.battle.sync(0.0)
+		var model: Node3D = game.views[worker.id].model
+		var yaw := model.rotation.y
+		var pitch := 0.0
+		var sweep := 0.0
+		var rock := 0.0
+		var contact := false
+		for frame in 27:
+			_frames(game, 1)
+			pitch = maxf(pitch, model.rotation.x)
+			sweep = maxf(sweep, absf(angle_difference(yaw, model.rotation.y)))
+			rock = maxf(rock, absf(model.rotation.z))
+			contact = contact or game.views[worker.id].motion.work_impact
+		_check(contact, "%s gathering never contacted the resource." % task[0])
+		if fishing:
+			_check(rock > 0.22, "Fishing hull did not rock.")
+		elif task[0] == "wheat_farm":
+			_check(sweep > 0.75 and pitch > 0.32, "Wheat harvest did not sweep and bow.")
+		else:
+			_check(pitch > 0.70, "%s mining did not slam downward." % task[0])
+		worker.order = "stop"
+		_frames(game, 23)
+		_check(model.position.length() < 0.001, "%s gathering did not settle." % task[0])
+
+
+func _check_siege(game) -> void:
+	var world = game.world
+	world.add_faction(2, {}, "teutons")
+	world.add_faction(3, {}, "ottomans")
+	var wall = world.spawn("house", 1, Vector2(-10, 2))
+	for kind in ["battering_ram", "ironclad_ram", "catapult", "great_turkish_bombard"]:
+		var faction := 2 if kind == "ironclad_ram" else (3 if kind == "great_turkish_bombard" else 0)
+		var engine = world.spawn(kind, faction, Vector2(-16, 2), Vector2.RIGHT)
+		game.battle.sync(0.0)
+		var model: Node3D = game.views[engine.id].model
+		var rumble := 0.0
+		var dust := false
+		for frame in 30:
+			engine.position.x += engine.definition.speed / 30.0
+			_frames(game, 1)
+			rumble = maxf(rumble, absf(model.rotation.x) + absf(model.rotation.z))
+			dust = dust or game.views[engine.id].motion.footstep
+		_check(rumble > 0.14 and dust, "%s did not rumble and kick up dust while rolling." % kind)
+		_frames(game, 23)
+		if kind == "great_turkish_bombard":
+			engine.deploy_state = "deploying"
+			engine.deploy_end = world.tick + int(engine.definition.deploy_ticks)
+			world.tick += 10
+			_frames(game, 1)
+			_check(model.rotation.x > 0.24 and model.position.y > 0.08, "Bombard did not brace on deploy.")
+			world.tick = engine.deploy_end
+			engine.deploy_state = "deployed"
+			_frames(game, 1)
+			_check(model.rotation.x < -0.16 and model.position.y < -0.09, "Bombard did not settle into its brace.")
+		world.strike(engine, wall, engine.definition.attack)
+		if kind.ends_with("ram"):
+			_frames(game, 4)
+			_check(model.position.x < -0.32, "%s did not pull back." % kind)
+			_frames(game, 2)
+			_check(model.position.x > 0.63, "%s did not slam forward." % kind)
+		else:
+			_frames(game, 4 if kind == "catapult" else 3)
+			_check(model.position.x < -0.34 and model.rotation.x < -0.45, "%s did not rock back on launch." % kind)
 
 
 func _frames(game, count: int) -> void:

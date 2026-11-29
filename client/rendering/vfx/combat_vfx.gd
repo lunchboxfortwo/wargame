@@ -242,7 +242,7 @@ func prop(parent: Node3D, shape: Mesh, at: Vector3) -> MeshInstance3D:
     return marker
 
 
-func weapon_arc(at: Vector3, forward: Vector3, kind: String) -> void:
+func weapon_arc(at: Vector3, forward: Vector3, kind: String, impact: Vector3) -> void:
     match kind:
         "battering_ram", "ironclad_ram":
             var ring := TorusMesh.new()
@@ -253,7 +253,8 @@ func weapon_arc(at: Vector3, forward: Vector3, kind: String) -> void:
             var center := at + forward * 1.1
             center.y -= 0.62
             _streak(ring, center, 0.0, Color("#f4bf82"), Vector3(2.1, 0.30, 2.1))
-            work_burst(at + forward * 1.22, forward, "Wood")
+            work_burst(impact, -forward, "Wood")
+            _chip_burst(impact, -forward, Color("#a99d8a"), 5)
             dust(center, 1.65)
         "spearman", "light_cavalry", "heavy_knight":
             var lance := CylinderMesh.new()
@@ -304,9 +305,11 @@ func work_burst(at: Vector3, direction: Vector3, resource: String) -> void:
         "Wood": Color("#edb167"), "Gold": Color("#ffd857"), "Metal": Color("#abdeff"),
         "Food": Color("#e3cd62"), "": Color("#ffda96"),
     }.get(resource, Color.WHEAT)
+    if resource in ["Gold", "Metal"]:
+        _chip_burst(at, direction, Color("#918b86"), 4)
     var chips := resource in ["Wood", "Food"]
     var burst := _particles(_stone_mesh() if chips else _soft_mesh(true), 8, 0.42,
-        direction + Vector3.UP * 1.1, 55.0, Vector2(2.0, 4.3),
+        direction + Vector3.UP * 1.1, 80.0 if resource == "Food" else 55.0, Vector2(2.0, 4.3),
         Vector2(0.85, 1.65) if chips else Vector2(0.24, 0.49),
         [tint.lightened(0.46), tint, Color(tint, 0.0)], Vector3.DOWN * 7.4, 0.14)
     burst.explosiveness = 1.0
@@ -315,6 +318,28 @@ func work_burst(at: Vector3, direction: Vector3, resource: String) -> void:
     _play_burst(burst, at)
     if resource in ["Wood", ""]:
         dust(at, 0.72)
+
+
+func _chip_burst(at: Vector3, direction: Vector3, tint: Color, count: int) -> void:
+    if DisplayServer.get_name() == "headless":
+        return
+    var chips := _particles(_stone_mesh(), count, 0.52, direction + Vector3.UP, 56.0,
+        Vector2(1.8, 3.7), Vector2(0.64, 1.21),
+        [tint.lightened(0.38), tint, Color(tint, 0.0)], Vector3.DOWN * 7.4, 0.15)
+    chips.explosiveness = 1.0
+    chips.angular_velocity_min = -200.0
+    chips.angular_velocity_max = 200.0
+    _play_burst(chips, at)
+
+
+func fishing_splash(at: Vector3, direction: Vector3) -> void:
+    if DisplayServer.get_name() == "headless":
+        return
+    var spray := _particles(_soft_mesh(false), 8, 0.40, direction + Vector3.UP * 1.4,
+        38.0, Vector2(2.0, 3.9), Vector2(0.14, 0.32),
+        [Color("#e4ffff"), Color("#72d6ffcc"), Color("#72d6ff00")], Vector3.DOWN * 8.0, 0.26)
+    spray.explosiveness = 1.0
+    _play_burst(spray, at)
 
 
 func wobble(model: Node3D) -> void:
