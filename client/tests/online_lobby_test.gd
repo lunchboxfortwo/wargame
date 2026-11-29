@@ -179,14 +179,21 @@ func _check_map_launch(base: String, index: int, id: String) -> bool:
 
 func _place_building(builder: String, caption: String, tile: Vector2, touch: bool) -> bool:
 	var arena = _launcher.online_match
-	_tap(arena.screen_center(int(builder)), touch)
-	var button := _button(arena, caption)
-	if not _check(button != null and button.is_visible_in_tree(), "Selecting the villager exposed " + caption + "."):
+	arena._select([])
+	_button(arena, "Build").pressed.emit()
+	var tile_name := "house" if caption.ends_with("House") else "wheat_farm"
+	var button: Button = arena.hud._body.find_child(tile_name, true, false)
+	if not _check(button != null and button.is_visible_in_tree(), "Build rail exposed " + caption + " without a selected worker."):
 		return false
 	button.pressed.emit()
 	var point: Vector2 = arena._world_point(tile)
+	var home = arena.world.actors[int(builder)].position
+	arena.camera.frame(home, 30, true)
 	_tap(arena.camera.unproject_position(arena.map.ground_position(point)), touch)
-	return _check(arena.selected == [int(builder)], caption + " kept the selected villager when the placement input ended.")
+	if not _check(arena.plan.get("valid", false), "A valid " + caption + " blueprint appeared: " + str(arena.plan)):
+		return false
+	_button(arena, "✓").pressed.emit()
+	return _check(arena.selected.is_empty() and arena.placement_kind.is_empty(), caption + " confirmed without a selected worker.")
 
 
 func _tap(at: Vector2, touch: bool) -> void:

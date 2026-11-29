@@ -47,7 +47,7 @@ func _run() -> void:
 	for i in 250:
 		world.step()
 	game.hud.refresh()
-	_check(game.hud._tier.text == "II", "Top bar did not update to Tier II.")
+	_check(game.hud._upgrade.text.begins_with("Tier II"), "Top bar did not update to Tier II.")
 	var bombard = world.spawn("great_turkish_bombard", 0, Vector2(-16, 2))
 	game._select([bombard.id])
 	_press(game.hud, "Deploy")

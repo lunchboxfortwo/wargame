@@ -122,4 +122,7 @@ static func error_caption(code: String) -> String:
 		"invalid_units": "Those units are no longer available.",
 		"invalid_target": "That enemy is no longer available.",
 		"build_limit": "You reached the limit for that building.",
+		"build_locked": "Unlock this building at a higher Castle Tier.",
+		"insufficient_resources": "Insufficient resources.",
+		"upgrade_unavailable": "Castle Tier upgrade unavailable.",
 	}.get(code, "Server rejected the request (%s)." % code)

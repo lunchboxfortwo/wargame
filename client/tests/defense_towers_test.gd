@@ -179,17 +179,17 @@ func _hud_and_models() -> void:
 		launcher.start_match()
 		var game = launcher.arena.skirmish
 		game.open_menu("build")
-		game.hud._set_tab("Military")
+		game.hud._set_tab("Towers")
 		var spec: Dictionary = game.world.definition(0, kind)
-		var buttons: Array[Node] = game.hud._body.find_children("*", "Button", true, false)
-		var tower: Button = buttons.back()
-		_check(tower.text.begins_with(spec.name + "\n") and tower.text.contains(game.hud._cost(spec.cost))
-			and tower.text.contains("Castle Tier") and tower.disabled == (spec.tier != 1),
-			"Military build choice for " + civ)
+		var tower: Button = game.hud._body.find_child(kind, true, false)
+		_check(tower and tower.text == spec.name and tower.tooltip_text.contains(game.hud._cost(spec.cost))
+			and tower.tooltip_text.contains("Castle Tier") and tower.disabled == (spec.tier != 1),
+			"Towers build choice for " + civ)
 		game.world.factions[0].tier = spec.tier
 		game.hud.refresh()
-		tower = game.hud._body.find_children("*", "Button", true, false).back()
-		_check(not tower.disabled and tower.get_parent().get_child_count() == 6, "Unlocked Military grid for " + civ)
+		tower = game.hud._body.find_child(kind, true, false)
+		_check(tower and not tower.disabled, "Unlocked Towers grid for " + civ)
+
 		tower.pressed.emit()
 		_check(game.placement_kind == kind and game.camera.placement_mode, "Build action did not arm " + kind)
 		var model: Node3D = launcher.arena.models.make(kind, 0)

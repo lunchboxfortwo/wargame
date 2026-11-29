@@ -78,6 +78,8 @@ func _capture() -> void:
 		return entity.ownerId == host.player_id and entity.kind == "villager")[0]
 	var scout: Dictionary = host.entities.values().filter(func(entity):
 		return entity.ownerId == host.player_id and entity.kind == "scout")[0]
+	match_view.camera.frame(match_view.world.actors[int(villager.id)].position, 24, true)
+	match_view.toggle_select()
 	var center: Vector2 = match_view.screen_center(int(villager.id))
 	var other: Vector2 = match_view.screen_center(int(scout.id))
 	var from := center.min(other) - Vector2(12, 12)
@@ -96,7 +98,8 @@ func _capture() -> void:
 	if match_view.selected.size() != 2:
 		_fail("The live arena did not select both units through a single-finger drag.")
 		return
-	match_view._choose_build("house")
+	match_view.open_menu("build")
+	match_view.arm_placement("house")
 	var build_point: Vector2 = match_view._world_point(Vector2(18, 17))
 	var screen: Vector2 = match_view.camera.unproject_position(match_view.map.ground_position(build_point))
 	for pressed: bool in [true, false]:
@@ -104,6 +107,7 @@ func _capture() -> void:
 		touch.position = screen
 		touch.pressed = pressed
 		root.push_input(touch, true)
+	match_view.confirm_placement()
 	if not await _until(func(): return host.entities.values().any(func(entity): return entity.kind == "house"), "house built"):
 		return
 	if not await _save("chunk5-online-match.png"):

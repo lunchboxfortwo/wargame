@@ -27,6 +27,7 @@ var resource := ""
 var supply := 0
 var carry := 0
 var work_ticks := 0
+var build_sites: Array[int] = []
 
 var attack_state := "idle"
 var cooldown := 0.0

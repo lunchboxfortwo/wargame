@@ -313,6 +313,8 @@ func _step_unit(actor: Actor) -> void:
 		Mining.step(self, actor)
 	elif actor.order == "repair":
 		_repair(actor)
+	elif actor.order == "build":
+		_visit_build_site(actor)
 	elif actor.order == "move":
 		if actor.definition.get("attackWhileMoving", false):
 			Combat.step(self, actor, true)
@@ -611,6 +613,49 @@ func build(faction: int, kind: String, start: Vector2i, end: Vector2i) -> bool:
 	return true
 
 
+func find_builder(faction: int, point: Vector2) -> Actor:
+	var nearest: Actor
+	var best_priority := 3
+	var best_distance := INF
+	for actor: Actor in actors.values():
+		if actor.faction != faction or actor.kind != "peasant" or actor.hp <= 0 or actor.carrier != 0:
+			continue
+		if actor.order in ["board", "repair"]:
+			continue
+		var priority := 0 if actor.order in ["idle", "stop"] else (2 if actor.order == "build" else 1)
+		var distance := actor.position.distance_squared_to(point)
+		if priority < best_priority or (priority == best_priority and distance < best_distance):
+			nearest = actor
+			best_priority = priority
+			best_distance = distance
+	return nearest
+
+
+func build_with_worker(faction: int, kind: String, start: Vector2i, end: Vector2i) -> bool:
+	var site := start if Catalog.WALLS.has(kind) else end
+	var worker := find_builder(faction, Vector2(site))
+	if not worker:
+		return false
+	var first := _next_id
+	if not build(faction, kind, start, end):
+		return false
+	if worker.order != "build":
+		order_units(faction, [worker.id], "build")
+	worker.build_sites.append(first)
+	return true
+
+
+func _visit_build_site(worker: Actor) -> void:
+	var site: Actor = actors.get(worker.build_sites.front()) if not worker.build_sites.is_empty() else null
+	if site and worker.position.distance_to(site.position) > site.radius() + 1.25:
+		travel(worker, site.position, site.radius() + 1.15)
+		return
+	if not worker.build_sites.is_empty():
+		worker.build_sites.pop_front()
+	if worker.build_sites.is_empty():
+		worker.order = "idle"
+
+
 func _unit_at(cell: Vector2i) -> bool:
 	for actor in actors.values():
 		if actor.is_unit() and actor.hp > 0 and actor.carrier == 0 and actor.cell == cell:
@@ -647,6 +692,7 @@ func order_units(faction: int, ids: Array, order: String, point := Vector2.ZERO,
 		actor.route.clear()
 		actor.route_revision = -1
 		actor.target = 0
+		actor.build_sites.clear()
 		actor.attack_state = "idle"
 		actor.order = order
 		@warning_ignore("integer_division")
@@ -754,7 +800,7 @@ func travel(actor: Actor, destination: Vector2, reach := 0.0) -> void:
 func idle_workers(faction: int) -> Array:
 	var ids := []
 	for actor in actors.values():
-		if actor.faction == faction and actor.kind == "peasant" and actor.order in ["idle", "stop"]:
+		if actor.faction == faction and actor.kind == "peasant" and actor.hp > 0 and actor.carrier == 0 and actor.order in ["idle", "stop"]:
 			ids.append(actor.id)
 	return ids
 

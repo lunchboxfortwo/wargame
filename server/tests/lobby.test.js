@@ -1,3 +1,4 @@
+import { advanceMatch, createMatch, parseCommand } from '../simulation.js';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import test from 'node:test';
@@ -354,4 +355,39 @@ test('HTTP and WebSocket reject bad input without changing the lobby', { timeout
   await host.take('S2C_ERROR', message => message.code === 'invalid_ready');
   host.send('C2S_COMMAND');
   await host.take('S2C_ERROR', message => message.code === 'match_not_started');
+});
+
+
+test('construction prices civilization perks and places an entire wall with a dispatched worker', () => {
+  const room = {
+    mapId: 'archipelago_river', gameSpeed: 'normal',
+    players: new Map([['west', { id: 'west', team: 1, resolvedCiv: 'teutons' }]]),
+  };
+  const match = createMatch(room);
+  const villager = [...match.entities.values()].find(entity => entity.kind === 'villager');
+  const stock = match.seats.west.stock;
+  const balance = stock.Wood;
+  function issue(order) {
+    const command = parseCommand(order, match);
+    assert.ok(command);
+    match.pending.set(match.tick + 1, [{ playerId: 'west', command }]);
+    return advanceMatch(match).commands[0].result;
+  }
+  const farm = { kind: 'Build', builderId: villager.id, building: 'farm', x: 16, z: 16 };
+  assert.equal(issue(farm), 'ok');
+  assert.equal(stock.Wood, balance - 28);
+  assert.deepEqual(villager.order, { kind: 'BuildSite', x: 16, z: 16 });
+
+  const wall = { ...farm, building: 'wooden_wall_segment', x: 18, z: 18, start: { x: 16, z: 18 } };
+  assert.equal(issue(wall), 'ok');
+  assert.equal(stock.Wood, balance - 37);
+  const structureCount = match.entities.size;
+  assert.equal(issue({ ...wall, x: 20 }), 'invalid_placement');
+  assert.equal(match.entities.size, structureCount);
+  assert.equal(stock.Wood, balance - 37);
+  assert.equal(issue({ ...farm, building: 'teuton_tower' }), 'build_locked');
+  assert.equal(issue({ kind: 'Upgrade' }), 'ok');
+  for (let i = 0; i < 250; i++) advanceMatch(match);
+  assert.equal(match.seats.west.tier, 2);
+  assert.equal(issue({ ...farm, building: 'teuton_tower', x: 17, z: 21 }), 'ok');
 });
