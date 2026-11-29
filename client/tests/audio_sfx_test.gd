@@ -50,13 +50,16 @@ func _run() -> void:
 	if not await _music():
 		quit(1)
 		return
+	await create_timer(0.08).timeout
 	Sfx.play_music("")
 	_voice_assets()
 	if _failures == 0:
-		_voice_playback()
-		_skirmish_voices()
-		_online_voices()
-	Sfx._service()._voice_player.stream = null
+		if not Sfx._service()._voice_player:
+			Sfx._service()._open_voice_player()
+		await _voice_playback()
+		await _skirmish_voices()
+		await _online_voices()
+		Sfx._service()._voice_player.stream = null
 	await create_timer(0.08).timeout
 	if _failures == 0:
 		print("Audio checks passed (effects, music, voice banks, mute and match input).")
@@ -101,6 +104,7 @@ func _voice_playback() -> void:
 	Sfx.play_voice("archer", "select")
 	var first: AudioStream = player.stream
 	_check(first != null and player.playing and player.max_polyphony == 1, "Voice did not start on the single voice player.")
+	await create_timer(0.08).timeout
 	player.stop()
 	Sfx.play_voice("archer", "select")
 	_check(player.stream == first and not player.playing and audio._voice_ready_at > Time.get_ticks_msec(),
@@ -112,6 +116,7 @@ func _voice_playback() -> void:
 	audio._voice_ready_at = 0
 	Sfx.play_voice("peasant", "move")
 	_check(player.stream == second and player.playing, "A new bark interrupted a line still playing.")
+	await create_timer(0.08).timeout
 	audio._toggle()
 	Sfx.play_voice("peasant", "move")
 	_check(audio.muted and player.stream == second and not player.playing, "Audio Off did not stop and suppress voice playback.")
@@ -135,6 +140,8 @@ func _expect_voice(kind: String, intent: String) -> void:
 	var audio := Sfx._service()
 	var clips := Sfx.Voices.clips(Sfx.Voices.UNIT_BANKS[kind], intent)
 	_check(audio._voice_player.playing and audio._last_voice == clips[0], "Expected a voice bark for %s/%s." % [kind, intent])
+	# Let the audio thread mix the stream before stopping it for the next check.
+	await create_timer(0.08).timeout
 	_clear_voice()
 
 
@@ -142,14 +149,15 @@ func _skirmish_voices() -> void:
 	var map := Map.instantiate()
 	root.add_child(map)
 	var game = map.skirmish
+	game.set_process(false)
 	_check(Sfx._service()._last_voice.is_empty(), "Skirmish startup selected a speaker before player input.")
 	game.select_idle()
-	_expect_voice("peasant", "select")
+	await _expect_voice("peasant", "select")
 	game.select_army()
 	var lead: String = game.primary_actor().kind
-	_expect_voice(lead, "select")
+	await _expect_voice(lead, "select")
 	game.squad_order("Hold")
-	_expect_voice(lead, "hold")
+	await _expect_voice(lead, "hold")
 	game._select([])
 	game.arm_placement("wooden_wall_segment")
 	game._preview_start = Vector2i(-60, 1)
@@ -157,7 +165,7 @@ func _skirmish_voices() -> void:
 	game._update_plan()
 	_check(Sfx._service()._last_voice.is_empty(), "Previewing a building dispatched a voice bark.")
 	game.confirm_placement()
-	_expect_voice("peasant", "build")
+	await _expect_voice("peasant", "build")
 	map.free()
 
 
@@ -184,21 +192,23 @@ func _online_voices() -> void:
 	game.camera = map._camera
 	game.session = session
 	map.add_child(game)
+	game.set_process(false)
+	session.set_process(false)
 	game.camera.frame(game.world.actors[3].position, 32.0, true)
 	_check(Sfx._service()._last_voice.is_empty(), "Online snapshot played a voice bark.")
 	game._tap(game.screen_center(3))
-	_expect_voice("light_cavalry", "select")
+	await _expect_voice("light_cavalry", "select")
 	var open_ground: Vector2 = game.camera.unproject_position(map.ground_position(Vector2(-48, 8)))
 	game._tap(open_ground)
 	_check(not session._queue.is_empty() and session._queue.back().kind == "Move", "Online Move was not submitted.")
-	_expect_voice("light_cavalry", "move")
+	await _expect_voice("light_cavalry", "move")
 	game._tap(game.screen_center(5))
 	_check(not session._queue.is_empty() and session._queue.back().kind == "Attack", "Online Attack was not submitted.")
-	_expect_voice("light_cavalry", "attack")
+	await _expect_voice("light_cavalry", "attack")
 	game.placement_kind = "house"
 	game._preview_end = Vector2i(-56, 4)
 	_check(game._commit_placement() and session._queue.back().kind == "Build", "Online Build was not submitted.")
-	_expect_voice("peasant", "build")
+	await _expect_voice("peasant", "build")
 	map.free()
 
 

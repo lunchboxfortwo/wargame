@@ -45,13 +45,18 @@ func _ready() -> void:
 	var prefs := Prefs.load_values()
 	muted = prefs.muted
 	music_enabled = prefs.music_enabled
-	_voice_player = AudioStreamPlayer.new()
-	_voice_player.volume_db = VOICE_VOLUME_DB
-	add_child(_voice_player)
+	if DisplayServer.get_name() != "headless":
+		_open_voice_player()
 	_music_player = AudioStreamPlayer.new()
 	_music_player.volume_db = Music.VOLUME_DB
 	add_child(_music_player)
 	set_process(false)
+
+
+func _open_voice_player() -> void:
+	_voice_player = AudioStreamPlayer.new()
+	_voice_player.volume_db = VOICE_VOLUME_DB
+	add_child(_voice_player)
 
 
 func _process(_delta: float) -> void:
@@ -86,7 +91,7 @@ static func play_voice(kind: String, intent: String) -> void:
 
 func _play_voice(kind: String, intent: String) -> void:
 	var now := Time.get_ticks_msec()
-	if muted or now < _voice_ready_at or _voice_player.playing:
+	if not _voice_player or muted or now < _voice_ready_at or _voice_player.playing:
 		return
 	var bank: String = Voices.UNIT_BANKS.get(kind, "")
 	if bank.is_empty():
@@ -162,7 +167,8 @@ func _toggle() -> void:
 	muted = not muted
 	Prefs.save_muted(muted)
 	if muted:
-		_voice_player.stop()
+		if _voice_player:
+			_voice_player.stop()
 		for player in _players.values():
 			player.stop()
 	else:
