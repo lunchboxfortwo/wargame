@@ -11,6 +11,7 @@ const Online := preload("res://ui/online_lobbies.gd")
 const OnlineMatch := preload("online_match.gd")
 const Session := preload("res://net/online_session.gd")
 const Menu := preload("res://ui/skirmish_menu.gd")
+const Audio := preload("res://audio/sfx.gd")
 
 var settings := {"player": "teutons", "opponent": "ottomans", "map": "archipelago_river", "difficulty": 1}
 var arena
@@ -33,6 +34,7 @@ func show_setup() -> void:
 		online.queue_free()
 		online = null
 	_open_map(true)
+	Audio.play_music("menu")
 	menu.show_setup(settings)
 
 
@@ -67,12 +69,27 @@ func _start_online(session: Session) -> void:
 	online_match.camera = arena._camera
 	online_match.leave_requested.connect(_leave_online)
 	arena.add_child(online_match)
+	session.snapshot_received.connect(_update_online_music)
+	session.delta_received.connect(_on_online_delta)
+	_update_online_music()
+
+
+func _on_online_delta(_delta: Dictionary) -> void:
+	_update_online_music()
+
+
+func _update_online_music() -> void:
+	if is_instance_valid(online_match) and not online_match._result.is_empty():
+		Audio.play_music("menu")
 
 
 func _leave_online() -> void:
+	online_match.session.snapshot_received.disconnect(_update_online_music)
+	online_match.session.delta_received.disconnect(_on_online_delta)
 	online_match.session.leave()
 	online_match = null
 	_open_map(true)
+	Audio.play_music("menu")
 	online.show_browser()
 
 

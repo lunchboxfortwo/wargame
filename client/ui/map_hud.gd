@@ -15,11 +15,119 @@ const GOLD := Color("#d4af37")
 const AMBER := Color("#ebc879")
 const PANEL := Color("#161a22cc")
 const DARK_INK := Color("#38261b")
+const RAIL_WIDTH := 82.0
+const RAIL_GAP := 9.0
+const TIERS := ["I", "II", "III"]
+
+class BuildingStrip extends ScrollContainer:
+	const TOUCH_SLOP := 10.0
+	const FRICTION := 8.0
+
+	var cards: HBoxContainer
+	var _finger := -1
+	var _origin: Vector2
+	var _start_scroll := 0.0
+	var _dragging := false
+	var _speed := 0.0
+	var _last_motion := 0
+	var _emulated_press := false
+
+	func _ready() -> void:
+		set_process(false)
+
+	func _input(event: InputEvent) -> void:
+		if not is_visible_in_tree():
+			return
+		if event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION:
+			# The pinned Godot version also turns a touch into a mouse drag.
+			if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+				if event.pressed:
+					_emulated_press = _over_cards(event.position)
+				if _emulated_press:
+					get_viewport().set_input_as_handled()
+					_emulated_press = event.pressed
+			elif _emulated_press:
+				get_viewport().set_input_as_handled()
+			return
+		if event is InputEventScreenTouch:
+			if event.pressed and _over_cards(event.position):
+				if _finger == -1:
+					_finger = event.index
+					_origin = event.position
+					_start_scroll = get_h_scroll_bar().value
+					_dragging = false
+					_speed = 0.0
+					set_process(false)
+				get_viewport().set_input_as_handled()
+			elif not event.pressed and event.index == _finger:
+				_finger = -1
+				get_viewport().set_input_as_handled()
+				if event.canceled:
+					return
+				if _dragging:
+					set_process(absf(_speed) > 40.0 and Time.get_ticks_msec() - _last_motion < 100)
+				elif _origin.distance_to(event.position) < TOUCH_SLOP and _over_cards(event.position):
+					for card: Button in cards.get_children():
+						var rect := card.get_global_rect()
+						if rect.has_point(_origin) and rect.has_point(event.position):
+							card.pressed.emit()
+							break
+		elif event is InputEventScreenDrag and event.index == _finger:
+			var travel: Vector2 = event.position - _origin
+			_dragging = _dragging or travel.length() >= TOUCH_SLOP
+			if _dragging:
+				get_h_scroll_bar().value = _start_scroll - travel.x
+				_speed = clampf(-event.velocity.x, -2300.0, 2300.0)
+				_last_motion = Time.get_ticks_msec()
+			get_viewport().set_input_as_handled()
+
+	func _over_cards(point: Vector2) -> bool:
+		var scrollbar := get_h_scroll_bar()
+		return get_global_rect().has_point(point) \
+			and (not scrollbar.visible or not scrollbar.get_global_rect().has_point(point))
+
+	func _process(delta: float) -> void:
+		var scrollbar := get_h_scroll_bar()
+		var before := scrollbar.value
+		var decay := exp(-FRICTION * delta)
+		scrollbar.value += _speed * (1.0 - decay) / FRICTION
+		_speed *= decay
+		if absf(_speed) < 8.0 or is_equal_approx(before, scrollbar.value):
+			set_process(false)
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+			_finger = -1
+			_emulated_press = false
+			set_process(false)
+
+
+class OrderGlyph extends Control:
+	var order: String
+
+	func _draw() -> void:
+		draw_set_transform(size * 0.5)
+		match order:
+			"Attack-Move":
+				draw_colored_polygon(PackedVector2Array([
+					Vector2(-6, 9), Vector2(-10, 5), Vector2(7, -12), Vector2(14, -14), Vector2(12, -7),
+				]), INK)
+				draw_line(Vector2(-13, 2), Vector2(-2, 13), INK, 3.0, true)
+				draw_line(Vector2(-8, 8), Vector2(-13, 13), INK, 3.0, true)
+			"Hold":
+				var shield := PackedVector2Array([
+					Vector2(-12, -11), Vector2(12, -11), Vector2(11, 3), Vector2(6, 10),
+					Vector2(0, 14), Vector2(-6, 10), Vector2(-11, 3), Vector2(-12, -11),
+				])
+				draw_polyline(shield, INK, 3.0, true)
+				draw_line(Vector2(0, -6), Vector2(0, 7), INK, 2.0, true)
+			"Stop":
+				draw_rect(Rect2(-10, -10, 20, 20), INK)
 
 var game
 var _top: PanelContainer
-var _thumb: PanelContainer
-var _rail: HBoxContainer
+var _rail: VBoxContainer
+var _order_buttons: Array[Button] = []
 var _minimap: Minimap
 var _skin: CivHudTheme
 var _info: PanelContainer
@@ -47,6 +155,8 @@ var _unload: Button
 var _market_buys := {}
 var _title: Label
 var _detail: Label
+var _build_notice: Label
+var _build_notice_timer: Timer
 var _ring: Ring
 var _layout_key := ""
 var _build_tab := "Econ"
@@ -89,16 +199,31 @@ func _ready() -> void:
 	if not game.world.beacons.is_empty():
 		_open_beacon_panel()
 
-	_thumb = _panel("tab")
-	_rail = _row(_thumb, 9)
+	_rail = VBoxContainer.new()
+	_rail.name = "HotButtons"
+	_rail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_rail.add_theme_constant_override("separation", 5)
+	add_child(_rail)
+	if not game.online:
+		for order in ["Attack-Move", "Hold", "Stop"]:
+			var button := _medallion(order, game.squad_order.bind(order))
+			button.hide()
+			_order_buttons.append(button)
+			if order == "Attack-Move":
+				_attack_button = button
 	_select_button = _medallion("Select", game.toggle_select)
 	_build_button = _medallion("Build", game.toggle_build)
-	_medallion("Keep", game.select_keep)
 	_idle_button = _medallion("Idle", game.select_idle)
-	_idle_count = _badge(_idle_button)
+	_idle_count = _badge(_idle_button, true)
 	_medallion("Army", game.select_army)
+	_medallion("Keep", game.select_keep)
 
 	_context = _panel("frame")
+	_build_notice_timer = Timer.new()
+	_build_notice_timer.one_shot = true
+	_build_notice_timer.wait_time = 3.5
+	_build_notice_timer.timeout.connect(_reset_build_notice)
+	add_child(_build_notice_timer)
 	_shortcuts = _panel("tab")
 	var chips := _row(_shortcuts, 5)
 	for index in 2:
@@ -128,6 +253,7 @@ func _open_info() -> void:
 		_retry = _button(content, "Reconnect", game.session.reconnect, 90)
 	var settings := _row(content, 5)
 	Audio.toggle_button(_button(settings, "Audio On", Callable(), 105.0))
+	Audio.music_button(_button(settings, "Music On", Callable(), 105.0))
 	if game.online:
 		_button(settings, "Leave", func(): game.leave_requested.emit(), 70.0)
 
@@ -167,7 +293,7 @@ func refresh() -> void:
 	var counts: Vector3i = world.population(faction)
 	var state: Dictionary = world.factions[faction]
 	_pop.text = "%d/%d" % [counts.x, counts.y]
-	var tier: String = ["I", "II", "III"][clampi(state.tier - 1, 0, 2)]
+	var tier: String = TIERS[clampi(state.tier - 1, 0, TIERS.size() - 1)]
 	var upgrade: Dictionary = Civs.UPGRADES.get(state.tier, {})
 	var can_upgrade: bool = (game.has_stock() and game.is_playing() if game.online else not game.settings.is_empty()) and not upgrade.is_empty()
 	_upgrade.disabled = not can_upgrade or state.upgrade_end > world.tick or not world.can_pay(faction, upgrade.get("cost", {}))
@@ -185,7 +311,7 @@ func refresh() -> void:
 	_style_medallion(_select_button, game.camera.select_once)
 	_style_medallion(_build_button, not game.menu.is_empty())
 	if _attack_button:
-		_style_button(_attack_button, game.attack_mode)
+		_style_medallion(_attack_button, game.attack_mode)
 	var idle: int = world.idle_workers(faction).size()
 	_idle_count.text = str(idle)
 	_idle_button.disabled = idle == 0
@@ -193,6 +319,8 @@ func refresh() -> void:
 
 	var selected = game.primary_actor()
 	var screen: String = game.menu
+	for button in _order_buttons:
+		button.visible = screen.is_empty() and selected != null and selected.is_unit()
 	var details: String = selected.kind if selected else ""
 	var key := "%s/%s/%s/%s/%s/%d" % [
 		screen, details, _build_tab, _wall_material, game.placement_kind, state.tier]
@@ -205,7 +333,10 @@ func refresh() -> void:
 		_confirm.disabled = not game.plan.get("valid", false)
 		_style_button(_chain_button, game.chain)
 		if game.plan.is_empty():
-			_detail.text = "Drag a wall line" if Catalog.WALLS.has(game.placement_kind) else "Tap or drag to position the blueprint"
+			var spec: Dictionary = world.definition(faction, game.placement_kind)
+			var cost := _cost(spec.get("cost", {}))
+			var instruction := "Drag a wall line" if Catalog.WALLS.has(game.placement_kind) else "Tap or drag to position"
+			_detail.text = cost + "   ·   " + instruction if not cost.is_empty() else instruction
 			_detail.add_theme_color_override("font_color", MUTED)
 		else:
 			var cost := _cost(game.plan.cost)
@@ -292,11 +423,13 @@ func _rebuild(screen: String, selected) -> void:
 		_context.remove_child(_body)
 		_body.queue_free()
 	_ring = null
-	_attack_button = null
+	_build_notice = null
+	_build_notice_timer.stop()
 	_deploy = null
 	_unload = null
 	_market_buys.clear()
 	_body = _column(_context, 7)
+	_body.minimum_size_changed.connect(position_controls, CONNECT_DEFERRED)
 	var header := _row(_body, 10)
 	var heading := _column(header, 1)
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -331,15 +464,20 @@ func _rebuild(screen: String, selected) -> void:
 					if _skin.pale_tabs:
 						button.add_theme_color_override("font_color", DARK_INK)
 			_buildings()
-			if not civ.get("description", "").is_empty():
-				var perk := _label(_body, civ.description, 15, AMBER)
-				perk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_build_notice = _label(_body, "", 15, AMBER)
+			_build_notice.name = "BuildNotice"
+			_build_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_build_notice.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			_build_notice.custom_minimum_size.y = 22
+			_reset_build_notice()
 		"placement":
+			_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			var controls := _row(_body, 6)
 			_confirm = _button(controls, "✓", game.confirm_placement, 65.0, true)
 			_confirm.name = "ConfirmBlueprint"
 			_confirm.tooltip_text = "Confirm blueprint"
 			var cancel := _button(controls, "✕", game.back, 65.0)
+			cancel.name = "CancelBlueprint"
 			cancel.tooltip_text = "Cancel blueprint"
 			_chain_button = _button(controls, "Chain", game.toggle_chain, 110.0)
 			_chain_button.tooltip_text = "Keep placing this blueprint after confirmation"
@@ -355,12 +493,8 @@ func _selection_actions(actor) -> void:
 	if not actor:
 		return
 	if actor.is_unit():
-		var orders := _row(_body, 5)
-		_attack_button = _button(orders, "Attack-Move", game.squad_order.bind("Attack-Move"), 116.0, game.attack_mode)
-		for caption in ["Hold", "Stop"]:
-			_button(orders, caption, game.squad_order.bind(caption), 75.0)
 		if actor.definition.has("deploy_ticks"):
-			_deploy = _button(orders, "Deploy", game.toggle_deploy, 75.0)
+			_deploy = _button(_row(_body), "Deploy", game.toggle_deploy, 75.0)
 		if actor.definition.has("capacity"):
 			var cargo := _row(_body)
 			_button(cargo, "Board", game.arm_boarding, 88.0)
@@ -413,34 +547,94 @@ func _buildings() -> void:
 				kinds.append("%s_wall_%s" % [_wall_material, part])
 		"Towers":
 			kinds = [game.world.defense_tower(faction), "wooden_wall_tower", "stone_wall_tower"]
-	var grid := _grid(_body, 5 if _build_tab == "Military" else 4)
+	var scroller := BuildingStrip.new()
+	scroller.name = "BuildingCards"
+	scroller.mouse_filter = Control.MOUSE_FILTER_STOP
+	scroller.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroller.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_body.add_child(scroller)
+	var scrollbar := scroller.get_h_scroll_bar()
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color("#54452f")
+	track.set_corner_radius_all(3)
+	track.content_margin_top = 3
+	track.content_margin_bottom = 3
+	var handle := track.duplicate() as StyleBoxFlat
+	handle.bg_color = AMBER
+	scrollbar.add_theme_stylebox_override("scroll", track)
+	for style in ["grabber", "grabber_highlight", "grabber_pressed"]:
+		scrollbar.add_theme_stylebox_override(style, handle)
+	var cards := _row(scroller, 8)
+	cards.mouse_filter = Control.MOUSE_FILTER_PASS
+	scroller.cards = cards
 	for kind: String in kinds:
 		var spec: Dictionary = game.world.definition(faction, kind)
 		if spec.is_empty():
 			continue
 		var locked: bool = not game.world.available(faction, kind) or (game.online and not game.supports_building(kind))
-		_tile(grid, kind, _caption(kind), spec, game.arm_placement.bind(kind), locked)
+		var card := _tile(cards, kind, _caption(kind), spec, _choose_building.bind(kind), locked, 150.0)
+		card.mouse_filter = Control.MOUSE_FILTER_PASS
+		if locked:
+			card.gui_input.connect(_locked_card_mouse.bind(card))
+
+
+func _locked_card_mouse(event: InputEvent, card: Button) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed \
+			and Rect2(Vector2.ZERO, card.size).has_point(event.position):
+		card.pressed.emit()
+
+
+func _choose_building(kind: String) -> void:
+	var faction: int = game._controlled_faction()
+	var spec: Dictionary = game.world.definition(faction, kind)
+	var message := ""
+	if not game.world.available(faction, kind):
+		message = "Requires Castle Tier " + TIERS[int(spec.get("tier", 1)) - 1]
+	elif game.online and not game.supports_building(kind):
+		message = "Available in skirmish only"
+	elif not game.online or game.has_stock():
+		var balances: Dictionary = game.world.stock(faction)
+		var missing := {}
+		for resource in spec.cost:
+			var shortfall := int(spec.cost[resource] - balances[resource])
+			if shortfall > 0:
+				missing[resource] = shortfall
+		if not missing.is_empty():
+			message = "Need " + _cost(missing) + " more"
+	if message.is_empty():
+		game.arm_placement(kind)
+	else:
+		_build_notice.text = _caption(kind) + "   ·   " + message
+		_build_notice.add_theme_color_override("font_color", Color("#ffb29f"))
+		_build_notice_timer.start()
+
+
+func _reset_build_notice() -> void:
+	var faction: int = game._controlled_faction()
+	_build_notice.text = game.world.factions[faction].civ.get("description", "")
+	_build_notice.add_theme_color_override("font_color", AMBER)
 
 
 func _caption(kind: String) -> String:
 	return game.world.definition(game._controlled_faction(), kind).get("name", Catalog.caption(kind))
 
 
-func _tile(grid: Container, kind: String, caption: String, spec: Dictionary, action: Callable, locked: bool) -> void:
-	var button := _button(grid, "", action, 122)
+func _tile(grid: Container, kind: String, caption: String, spec: Dictionary, action: Callable,
+		locked: bool, width := 122.0) -> Button:
+	var button := _button(grid, "", action, width)
 	button.name = kind
 	button.text = caption
 	button.add_theme_color_override("font_color", Color.TRANSPARENT)
 	button.add_theme_color_override("font_hover_color", Color.TRANSPARENT)
 	button.add_theme_color_override("font_pressed_color", Color.TRANSPARENT)
 	button.add_theme_color_override("font_disabled_color", Color.TRANSPARENT)
-	button.custom_minimum_size = Vector2(122, 145)
+	button.custom_minimum_size = Vector2(width, 145)
 	button.set_meta("min_height", 145.0)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.disabled = locked
 	button.tooltip_text = caption + " · " + _cost(spec.cost)
 	if spec.get("tier", 1) > 1 or spec.get("tower", false):
-		button.tooltip_text += " · Castle Tier %s" % ["I", "II", "III"][spec.get("tier", 1) - 1]
+		button.tooltip_text += " · Castle Tier %s" % TIERS[spec.get("tier", 1) - 1]
 	button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	for state in ["normal", "hover", "pressed", "disabled"]:
 		button.add_theme_stylebox_override(state, _skin.style("tile"))
@@ -471,7 +665,7 @@ func _tile(grid: Container, kind: String, caption: String, spec: Dictionary, act
 				_picture(amount, _skin.icon(resource), Vector2(14, 14))
 				_label(amount, str(int(spec.cost[resource])), 14, DARK_INK)
 	if locked and spec.get("tier", 1) > 1:
-		var tier := _label(button, "Tier %s" % ["I", "II", "III"][spec.tier - 1], 11, DARK_INK)
+		var tier := _label(button, "Tier %s" % TIERS[spec.tier - 1], 11, DARK_INK)
 		tier.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 		tier.offset_left = -43
 		tier.offset_right = -8
@@ -482,6 +676,7 @@ func _tile(grid: Container, kind: String, caption: String, spec: Dictionary, act
 		var discount := roundi(100.0 * (1.0 - float(spec.cost.Wood) / float(standard.cost.Wood)))
 		var perk := _label(button, "−%d%% Wood" % discount, 11, Color("#214f39"))
 		perk.position = Vector2(9, 25)
+	return button
 
 
 func _set_tab(value: String) -> void:
@@ -565,12 +760,14 @@ func position_controls() -> void:
 	if _beacon_panel:
 		_beacon_panel.reset_size()
 		_beacon_panel.position = _info.position + Vector2(0, _info.size.y + 6)
-	_thumb.size = Vector2(safe.size.x, 0)
-	_thumb.position = Vector2(safe.position.x, safe.end.y - _thumb.size.y)
-	_context.size = Vector2(safe.size.x, 0)
-	_context.position = Vector2(safe.position.x, _thumb.position.y - _context.size.y - 3)
-	_shortcuts.size = Vector2(safe.size.x, 0)
-	var bottom := _context.position.y if _context.visible else _thumb.position.y
+	_rail.size = Vector2(RAIL_WIDTH, 0)
+	_rail.position = Vector2(safe.end.x - RAIL_WIDTH,
+		maxf(_minimap.get_rect().end.y + RAIL_GAP, safe.end.y - _rail.size.y))
+	var panel_width := safe.size.x - RAIL_WIDTH - RAIL_GAP
+	_context.size = Vector2(panel_width, 0)
+	_context.position = Vector2(safe.position.x, safe.end.y - _context.size.y)
+	_shortcuts.size = Vector2(panel_width, 0)
+	var bottom := _context.position.y if _context.visible else safe.end.y
 	_shortcuts.position = Vector2(safe.position.x, bottom - _shortcuts.size.y - 3)
 	_shortcuts.visible = not _filter_types.is_empty() and game.menu != "placement"
 
@@ -594,32 +791,30 @@ func _picture(parent: Node, texture: Texture2D, minimum: Vector2) -> TextureRect
 
 
 func _medallion(caption: String, action: Callable) -> Button:
-	var button := _button(_rail, caption, action, 60.0)
-	button.custom_minimum_size.y = 108
-	button.set_meta("min_height", 108.0)
-	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_disabled_color"]:
-		button.add_theme_color_override(state, Color.TRANSPARENT)
+	var button := _button(_rail, "", action, RAIL_WIDTH)
+	button.name = caption
+	button.accessibility_name = caption
+	button.tooltip_text = caption
+	button.custom_minimum_size.y = maxf(72.0, _target_height)
+	button.set_meta("min_height", 72.0)
 	for state in ["normal", "hover", "pressed", "disabled"]:
 		button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	var disc := _picture(button, _skin.texture("rail"), Vector2.ZERO)
 	disc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	disc.offset_bottom = -21
 	button.set_meta("medallion", disc)
-	var icon := _skin.icon(caption)
-	if caption == "Keep":
-		var civ: Dictionary = game.world.factions[game._controlled_faction()].civ
-		icon = _skin.model(civ.get("keep", "teuton_keep"))
-	var symbol := _picture(disc, icon, Vector2.ZERO)
-	symbol.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	symbol.offset_left = -24
-	symbol.offset_top = -24
-	symbol.offset_right = 24
-	symbol.offset_bottom = 24
-	var label := _label(button, caption, 16, INK)
-	label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	label.offset_top = -22
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if caption in ["Attack-Move", "Hold", "Stop"]:
+		var glyph := OrderGlyph.new()
+		glyph.order = caption
+		glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		disc.add_child(glyph)
+		glyph.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	else:
+		var symbol := _picture(disc, _skin.icon(caption), Vector2.ZERO)
+		symbol.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+		symbol.offset_left = -21
+		symbol.offset_top = -21
+		symbol.offset_right = 21
+		symbol.offset_bottom = 21
 	return button
 
 
@@ -628,15 +823,25 @@ func _style_medallion(button: Button, active: bool) -> void:
 	disc.texture = _skin.texture("rail_active" if active else "rail")
 
 
-func _badge(button: Button) -> Label:
+func _badge(button: Button, compact := false) -> Label:
 	var badge := PanelContainer.new()
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	badge.add_theme_stylebox_override("panel", _skin.style("active"))
+	if compact:
+		var pill := StyleBoxFlat.new()
+		pill.bg_color = Color("#201710")
+		pill.border_color = AMBER
+		pill.set_border_width_all(1)
+		pill.set_corner_radius_all(8)
+		pill.content_margin_left = 4
+		pill.content_margin_right = 4
+		badge.add_theme_stylebox_override("panel", pill)
+	else:
+		badge.add_theme_stylebox_override("panel", _skin.style("active"))
 	button.add_child(badge)
 	badge.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	badge.offset_left = -36
-	badge.offset_right = -4
-	badge.offset_top = 2
+	badge.offset_left = -27 if compact else -36
+	badge.offset_right = -5 if compact else -4
+	badge.offset_top = 5 if compact else 2
 	var label := _label(badge, "0", 14, INK)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return label

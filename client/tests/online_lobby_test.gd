@@ -258,7 +258,7 @@ func _leave_match() -> bool:
 
 func _button(parent: Node, caption: String) -> Button:
 	for button: Button in parent.find_children("*", "Button", true, false):
-		if button.text == caption:
+		if button.text == caption or button.name == caption:
 			return button
 	return null
 

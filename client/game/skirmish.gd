@@ -44,8 +44,10 @@ func _process(delta: float) -> void:
 	if world.match_result != -1:
 		_ended = true
 		_clear_context()
+		hud.refresh()
 		camera.set_process_unhandled_input(false)
 		camera.set_process_input(false)
+		Audio.play_music("menu")
 		if world.match_result != -2:
 			Audio.play("victory" if world.match_result == 0 else "defeat")
 		ended.emit(world.match_result)
