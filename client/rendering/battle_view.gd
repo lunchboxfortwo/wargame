@@ -504,7 +504,7 @@ func _work_target(actor: Actor, view: Dictionary, travel: float, delta: float) -
 func _work_impact(worker: Actor, target: Actor) -> void:
 	var direction := target.position.direction_to(worker.position)
 	var forward := Vector3(direction.x, 0.0, direction.y)
-	var at := _actor_position(target) + forward * target.radius() + Vector3.UP * 0.55
+	var at := _actor_position(target) + forward * (target.radius() + 0.24) + Vector3.UP * 0.75
 	var resource := target.resource if worker.order == "gather" else ""
 	_vfx.work_burst(at, forward, resource)
 	if resource == "Wood" and actors.has(target.id):

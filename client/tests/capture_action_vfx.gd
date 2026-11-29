@@ -2,6 +2,7 @@ extends SceneTree
 
 const Map := preload("res://maps/archipelago_river.tscn")
 const Actor := preload("res://sim/actor.gd")
+# Run with --fixed-fps 60 so scene tweens and particles follow the staging timeline.
 const STEP := 1.0 / 60.0
 
 var _map
@@ -67,18 +68,23 @@ func _combat() -> void:
 
 
 func _workers() -> void:
+	# Keep the base and stage the work beside it in an open part of the frame.
+	for actor: Actor in _world.actors.values():
+		if actor.kind != "keep" and _game.views.has(actor.id):
+			_game.views[actor.id].root.hide()
+	_game.selected.clear()
 	var center := Vector2(-53, -5)
 	_game.camera.frame(center, 18.0, true)
-	var tree: Actor = _world.add_source("oak_tree", center + Vector2(2.2, -2.75), "Wood", 100)
-	var ore: Actor = _world.add_source("gold_ore", center + Vector2(-0.6, 2.7), "Gold", 100)
-	var chop := _spawn("peasant", 0, tree.position + Vector2(-1.05, 0.15), Vector2.RIGHT)
+	var tree: Actor = _world.add_source("oak_tree", center + Vector2(1.5, -3.35), "Wood", 100)
+	var ore: Actor = _world.add_source("gold_ore", center + Vector2(0.9, 3.1), "Gold", 100)
+	var chop := _spawn("peasant", 0, tree.position + Vector2(-0.55, 1.0), Vector2.UP)
 	chop.order = "gather"
 	chop.source = tree.id
-	var miner := _spawn("peasant", 0, ore.position + Vector2(0.85, -0.4))
+	var miner := _spawn("peasant", 0, ore.position + Vector2(-0.95, -0.62))
 	miner.order = "gather"
 	miner.source = ore.id
-	var site := _spawn("house", 0, center + Vector2(-2.0, 2.0))
-	var builder := _spawn("peasant", 0, site.position + Vector2(1.85, 0.65))
+	var site := _spawn("house", 0, center + Vector2(-3.7, 1.7))
+	var builder := _spawn("peasant", 0, site.position + Vector2(0.95, 1.80))
 	builder.order = "build"
 	builder.build_sites.append(site.id)
 	var carriers: Array[Actor] = []
@@ -89,7 +95,7 @@ func _workers() -> void:
 		carrier.order = "deliver"
 		carriers.append(carrier)
 	_game.battle.sync(0.0)
-	for frame in 46:
+	for frame in 23:
 		for carrier in carriers:
 			carrier.position += carrier.facing * STEP * 1.4
 		_game.battle.sync(STEP)

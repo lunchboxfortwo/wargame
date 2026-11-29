@@ -307,7 +307,7 @@ func work_burst(at: Vector3, direction: Vector3, resource: String) -> void:
     var chips := resource in ["Wood", "Food"]
     var burst := _particles(_stone_mesh() if chips else _soft_mesh(true), 8, 0.42,
         direction + Vector3.UP * 1.1, 55.0, Vector2(2.0, 4.3),
-        Vector2(0.72, 1.38) if chips else Vector2(0.17, 0.39),
+        Vector2(0.85, 1.65) if chips else Vector2(0.24, 0.49),
         [tint.lightened(0.46), tint, Color(tint, 0.0)], Vector3.DOWN * 7.4, 0.14)
     burst.explosiveness = 1.0
     burst.angular_velocity_min = -220.0
@@ -363,8 +363,8 @@ func fall(root: Node3D, model: Node3D, unit: bool, height: float) -> void:
 func build_frame(parent: Node3D, radius: float, height: float) -> Node3D:
     var frame := Node3D.new()
     parent.add_child(frame)
-    var span := radius * 0.70
-    var rise := maxf(0.48, height * 0.47)
+    var span := radius * 0.92
+    var rise := maxf(0.48, height * 0.66)
     var wood := _material(Color("#c59259"))
     var post := _box(Vector3(0.14, rise, 0.14), wood)
     var rail := _box(Vector3(span * 2.0, 0.12, 0.14), wood)
