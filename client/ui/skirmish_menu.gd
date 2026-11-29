@@ -36,7 +36,7 @@ func show_setup(settings: Dictionary) -> void:
 	_shade.heading("WARGAME", "Skirmish setup", true)
 	_shade.navigation(false, launcher.show_online, quick_play)
 	var maps := Stage.section(_shade.body, "Battlefield", "Swipe maps  →")
-	var strip := ScrollContainer.new()
+	var strip := preload("lobby_carousel.gd").new()
 	strip.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	maps.add_child(strip)
 	var cards := UI.row(strip, 8)
