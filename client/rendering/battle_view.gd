@@ -18,7 +18,11 @@ var _ring_mesh: ArrayMesh
 var _ring_materials: Array[StandardMaterial3D] = []
 var _preview_materials: Array[ShaderMaterial] = []
 var _preview_mesh := PlaneMesh.new()
-var _bolt := SphereMesh.new()
+var _bolt := BoxMesh.new()
+var _arrow_tip := CylinderMesh.new()
+var _fletching := BoxMesh.new()
+var _flash_material := StandardMaterial3D.new()
+var _construction := {}
 var _stone := SphereMesh.new()
 var _tower_arrow := BoxMesh.new()
 var _cannonball := SphereMesh.new()
@@ -36,9 +40,16 @@ func _ready() -> void:
 		material.set_shader_parameter("blocked", _preview_materials.is_empty())
 		_preview_materials.append(material)
 	_preview_mesh.size = Vector2.ONE * 0.96
-	_bolt.radius = 0.075
-	_bolt.height = 0.15
+	_bolt.size = Vector3(0.058, 0.058, 0.66)
 	_bolt.material = _flat(Color("#ffdf9c"), false)
+	_arrow_tip.top_radius = 0.0
+	_arrow_tip.bottom_radius = 0.095
+	_arrow_tip.height = 0.20
+	_arrow_tip.radial_segments = 4
+	_arrow_tip.material = _flat(Color("#ffffff"), false)
+	_fletching.size = Vector3(0.23, 0.03, 0.20)
+	_fletching.material = _flat(Color("#ff8754"), false)
+	_flash_material = _flat(Color.WHITE, false)
 	_stone.radius = 0.16
 	_stone.height = 0.32
 	_stone.material = _flat(Color("#f49c67"), false)
@@ -52,9 +63,19 @@ func _ready() -> void:
 func sync(delta: float) -> void:
 	var world = game.world
 	for id in actors.keys():
-		if not world.actors.has(id) or world.actors[id].carrier != 0:
+		if not world.actors.has(id):
+			var removed: Dictionary = actors[id]
+			if removed.faction >= 0:
+				removed.ring.hide()
+				_vfx.fall(removed.root, removed.model, removed.has("motion"), removed.height)
+			else:
+				removed.root.queue_free()
+			actors.erase(id)
+			_construction.erase(id)
+		elif world.actors[id].carrier != 0:
 			actors[id].root.queue_free()
 			actors.erase(id)
+	_sync_construction(world, delta)
 	for id in world.actors:
 		var actor: Actor = world.actors[id]
 		if actor.carrier != 0 or actor.kind == "fish_shoal":
@@ -69,7 +90,7 @@ func sync(delta: float) -> void:
 			var factor := 1.0 - exp(-delta * 18.0)
 			root.position = root.position.lerp(at, factor)
 			var model: Node3D = view.model
-			model.rotation.y = lerp_angle(model.rotation.y, actor.facing.angle_to(Vector2.DOWN), factor)
+			view.heading = lerp_angle(view.heading, actor.facing.angle_to(Vector2.DOWN), factor)
 			var travel := previous.distance_to(Vector2(root.position.x, root.position.z))
 			var deployed := 0.0
 			if actor.definition.has("deploy_ticks"):
@@ -77,11 +98,34 @@ func sync(delta: float) -> void:
 				var remaining := clampf(float(actor.deploy_end - world.tick) / duration, 0.0, 1.0)
 				deployed = {"packed": 0.0, "deploying": 1.0 - remaining,
 					"deployed": 1.0, "packing": remaining}[actor.deploy_state]
-			var source: Actor = world.actors.get(actor.source)
-			var working := actor.order == "gather" and source != null and source.supply > 0 \
-				and travel <= float(actor.definition.speed) * delta * 0.15 \
-				and actor.position.distance_to(source.position) <= source.radius() + 1.2
-			view.motion.pose(model, travel, actor.definition.speed, working, deployed, delta)
+			var work := _work_target(actor, view, travel, delta)
+			if work:
+				var aim := actor.position.direction_to(work.position)
+				if not aim.is_zero_approx():
+					view.heading = lerp_angle(view.heading, aim.angle_to(Vector2.DOWN), factor)
+			model.rotation.y = view.heading
+			var motion: Motion = view.motion
+			if actor.hp < view.last_hp:
+				motion.flinch()
+			motion.engaged = actor.target in world.actors and actor.attack_state in ["attack", "recover"]
+			motion.draw = 0.0
+			if motion.engaged and actor.kind in ["archer", "crossbowman", "yumi_archer"]:
+				var until_launch: float = (actor.cooldown - world.accumulator / world.TICK_SECONDS) * world.TICK_SECONDS
+				motion.draw = 1.0 - smoothstep(0.0, 0.24, until_launch)
+			motion.pose(model, travel, actor.definition.speed, work != null, deployed, delta)
+			if motion.flash != view.flash:
+				_set_hit_flash(model, motion.flash)
+				view.flash = motion.flash
+			if motion.footstep and not actor.rampart:
+				_vfx.dust(root.position - model.basis.z.normalized() * 0.22)
+			if motion.striking:
+				var contact: Dictionary = view.contact
+				_vfx.weapon_arc(contact.origin, contact.forward, actor.kind)
+				_vfx.impact_sparks(contact.at, -contact.forward, false)
+			if motion.work_impact and work:
+				_work_impact(actor, work)
+			if actor.kind == "peasant":
+				_sync_cargo(actor, view)
 		if actor.faction < 0:
 			continue
 		view.ring.visible = id in game.selected
@@ -121,10 +165,12 @@ func _add_actor(actor: Actor) -> void:
 	model.rotation.y = actor.facing.angle_to(Vector2.DOWN)
 	add_child(root)
 	var view := {"root": root, "model": model, "height": size.y, "radius": maxf(size.x, size.z) * 0.5,
-		"last_hp": actor.max_hp}
+		"last_hp": actor.hp, "faction": actor.faction, "heading": model.rotation.y}
 	actors[actor.id] = view
 	if actor.is_unit():
-		view.motion = Motion.new(actor.tags)
+		view.motion = Motion.new(actor.tags, model.scale, actor.id * 0.37)
+		view.flash = false
+		view.build_target = 0
 	if actor.faction < 0:
 		return
 	var ring := MeshInstance3D.new()
@@ -276,10 +322,13 @@ func _show_event(event: Dictionary) -> void:
 				var forward := Vector3(shooter.facing.x, 0.0, shooter.facing.y)
 				_vfx.fire_arrow_burst(view.weapon.global_position + forward, forward)
 				return
+			if view.has("motion"):
+				if event.siege:
+					view.motion.strike(true)
+				else:
+					view.motion.release()
 			if not event.siege:
 				return
-			if view.has("motion"):
-				view.motion.strike(true)
 			var socket := "MuzzleFX" if event.kind == "great_turkish_bombard" else "ProjectileFX"
 			var origin := view.model.find_child(socket, true, false) as Node3D
 			var source: Node3D = view.root
@@ -294,13 +343,16 @@ func _show_event(event: Dictionary) -> void:
 		"melee":
 			Audio.play("melee")
 			var view: Dictionary = actors.get(event.source, {})
+			var at: Vector3 = map.ground_position(event.at) + Vector3.UP * 0.95
+			var forward := Vector3(event.direction.x, 0.0, event.direction.y).normalized()
 			if view.has("motion"):
+				var root: Node3D = view.root
+				var origin := root.position + Vector3.UP * maxf(0.85, view.height * 0.54)
+				view.contact = {"at": at, "forward": forward, "origin": origin}
 				view.motion.strike(false)
-			var at: Vector3 = map.ground_position(event.at) + Vector3.UP * 0.85
-			var forward := Vector3(event.direction.x, 0.0, event.direction.y)
-			_vfx.impact_sparks(at, -forward, false)
-			if event.kind == "samurai":
-				_vfx.samurai_slash(at - forward * 0.48, forward)
+			else:
+				_vfx.impact_sparks(at, -forward, false)
+
 
 
 func _sync_projectiles(world) -> void:
@@ -319,8 +371,10 @@ func _sync_projectiles(world) -> void:
 		if not _projectiles.has(id):
 			var marker := MeshInstance3D.new()
 			marker.mesh = _stone if arc > 0.0 else _bolt
-			var tint := Color("#f9a449")
-			var width := 0.135 if arc > 0.0 else 0.075
+			if shot.attack.get("damage_type") == "gunpowder":
+				marker.mesh = _cannonball
+			var tint := Color("#ffba63") if arc > 0.0 else Color("#fff3ac")
+			var width := 0.135 if arc > 0.0 else 0.12
 			if view.has("weapon"):
 				start = view.weapon.global_position
 				if shot.kind == "ottoman_tower":
@@ -336,13 +390,22 @@ func _sync_projectiles(world) -> void:
 			marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			marker.position = start.lerp(end, progress)
 			add_child(marker)
+			if marker.mesh == _bolt:
+				if shot.kind == "crossbowman":
+					marker.scale.z = 0.74
+				var tip := _vfx.prop(marker, _arrow_tip, Vector3(0, 0, 0.36))
+				tip.rotation.x = PI * 0.5
+				for angle in [0.0, PI * 0.5]:
+					_vfx.prop(marker, _fletching, Vector3(0, 0, -0.28)).rotation.z = angle
 			_projectiles[id] = marker
 			_vfx.track_projectile(marker, tint, width)
 		var marker: MeshInstance3D = _projectiles[id]
 		start = marker.get_meta("weapon_origin", start)
 		marker.position = start.lerp(end, progress) + Vector3.UP * (4.0 * arc * progress * (1.0 - progress))
-		if marker.mesh == _tower_arrow and Vector2(end.x - start.x, end.z - start.z).length_squared() > 0.01:
-			marker.look_at(end, Vector3.UP, true)
+		if marker.mesh in [_tower_arrow, _bolt]:
+			var tangent := end - start + Vector3.UP * (4.0 * arc * (1.0 - 2.0 * progress))
+			if Vector2(tangent.x, tangent.z).length_squared() > 0.01:
+				marker.look_at(marker.position + tangent, Vector3.UP, true)
 	for id in _projectiles.keys():
 		if not active.has(id):
 			_projectiles[id].queue_free()
@@ -368,3 +431,102 @@ func _flat(color: Color, translucent: bool) -> StandardMaterial3D:
 	if translucent:
 		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	return material
+
+
+func _sync_construction(world, delta: float) -> void:
+	# A build order already owns completed structures in the simulation.
+	var queued := {}
+	for worker: Actor in world.actors.values():
+		if worker.order != "build":
+			continue
+		for id in worker.build_sites:
+			queued[id] = true
+			if world.actors.has(id) and not _construction.has(id):
+				_construction[id] = {"progress": 0.0, "started": false}
+	for id in _construction.keys():
+		if not world.actors.has(id):
+			_construction.erase(id)
+			continue
+		var entry: Dictionary = _construction[id]
+		var site: Actor = world.actors[id]
+		entry.started = entry.started or not queued.has(id)
+		entry.progress = minf(1.0, entry.progress + delta * (1.0 if entry.started else 0.0))
+		if not actors.has(id):
+			_add_actor(site)
+		var view: Dictionary = actors[id]
+		if not entry.has("frame") and entry.progress < 1.0:
+			entry.frame = _vfx.build_frame(view.root, view.radius, view.height)
+		view.model.position.y = -view.height * 0.83 * (1.0 - smoothstep(0.0, 1.0, entry.progress))
+		if entry.has("frame"):
+			entry.frame.scale.y = lerpf(0.45, 1.0, entry.progress)
+		if entry.progress >= 1.0:
+			if entry.has("frame"):
+				entry.frame.queue_free()
+			_construction.erase(id)
+
+
+func _work_target(actor: Actor, view: Dictionary, travel: float, delta: float) -> Actor:
+	if actor.kind != "peasant" and actor.kind != "fishing_boat":
+		return null
+	var world = game.world
+	var target: Actor
+	var reach := 1.2
+	match actor.order:
+		"gather":
+			target = world.actors.get(actor.source)
+			if not target or target.supply <= 0 or actor.carry >= 10:
+				return null
+			reach = 1.12 if target.kind == "wheat_farm" else 0.75
+		"repair":
+			target = world.actors.get(actor.target)
+			if not target or target.hp >= target.max_hp:
+				return null
+		"build", "idle":
+			if actor.order == "build" and not actor.build_sites.is_empty():
+				view.build_target = actor.build_sites.front()
+			target = world.actors.get(view.build_target)
+			reach = 1.25
+		_:
+			view.build_target = 0
+			return null
+	if actor.order in ["build", "idle"] and target:
+		if not _construction.has(target.id):
+			view.build_target = 0
+			return null
+		if actor.position.distance_to(target.position) <= target.radius() + reach:
+			_construction[target.id].started = true
+			return target
+	if target and actor.position.distance_to(target.position) <= target.radius() + reach 			and travel <= float(actor.definition.speed) * delta * 0.20:
+		return target
+	return null
+
+
+func _work_impact(worker: Actor, target: Actor) -> void:
+	var direction := target.position.direction_to(worker.position)
+	var forward := Vector3(direction.x, 0.0, direction.y)
+	var at := _actor_position(target) + forward * target.radius() + Vector3.UP * 0.55
+	var resource := target.resource if worker.order == "gather" else ""
+	_vfx.work_burst(at, forward, resource)
+	if resource == "Wood" and actors.has(target.id):
+		_vfx.wobble(actors[target.id].model)
+
+
+func _sync_cargo(actor: Actor, view: Dictionary) -> void:
+	if actor.carry <= 0:
+		if view.has("cargo"):
+			view.cargo.queue_free()
+			view.erase("cargo")
+		return
+	if view.get("cargo_resource") == actor.resource and view.has("cargo"):
+		return
+	if view.has("cargo"):
+		view.cargo.queue_free()
+	view.cargo_resource = actor.resource
+	view.cargo = _vfx.cargo_bundle(view.model, actor.resource, view.height)
+
+
+func _set_hit_flash(model: Node3D, active: bool) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		mesh.material_overlay = _flash_material if active else null
