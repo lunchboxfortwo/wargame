@@ -210,7 +210,9 @@ func _build_gestures() -> void:
 	start = range_card.get_global_rect().get_center()
 	_touch(start, true)
 	_touch(start, false)
-	_check(_game.placement_kind == "shooting_range" and hud._detail.text.contains("65 Wood"),
+	var cost: Dictionary = preload("res://data/roster.gd").BUILDINGS["shooting_range"].cost
+	_check(_game.placement_kind == "shooting_range"
+			and hud._detail.text.contains("%d Wood + %d Metal" % [cost.Wood, cost.Metal]),
 		"A short tap did not open Shooting Range placement with its cost.")
 	_game.back()
 	_game.back()
