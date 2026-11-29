@@ -238,7 +238,7 @@ test('directory, ready room, ordered match and exact mobile reconnect', { timeou
     { kind: 'Attack', targetId: hostScout.id });
 
   const pendingTick = attackTick + 15;
-  const queued = { ...build, building: 'farm', x: build.x + 2 };
+  const queued = { ...build, building: 'farm', x: build.x + 3 };
   guest.send('C2S_COMMAND', { sequence: 3, tick: pendingTick, command: queued });
   assert.equal((await guest.take(ACK)).tick, pendingTick);
   const lost = once(guest.socket, 'close');
@@ -375,19 +375,43 @@ test('construction prices civilization perks and places an entire wall with a di
   }
   const farm = { kind: 'Build', builderId: villager.id, building: 'farm', x: villager.x + 2, z: villager.z + 4 };
   assert.equal(issue(farm), 'ok');
-  assert.equal(stock.Wood, balance - 28);
+  assert.equal(stock.Wood, balance - 39);
   assert.deepEqual(villager.order, { kind: 'BuildSite', x: farm.x, z: farm.z });
 
   const wall = { ...farm, building: 'wooden_wall_segment', x: farm.x + 2, z: farm.z + 2, start: { x: farm.x, z: farm.z + 2 } };
   assert.equal(issue(wall), 'ok');
-  assert.equal(stock.Wood, balance - 37);
+  assert.equal(stock.Wood, balance - 48);
   const structureCount = match.entities.size;
   assert.equal(issue({ ...wall, x: wall.x + 2 }), 'invalid_placement');
   assert.equal(match.entities.size, structureCount);
-  assert.equal(stock.Wood, balance - 37);
+  assert.equal(stock.Wood, balance - 48);
   assert.equal(issue({ ...farm, building: 'teuton_tower' }), 'build_locked');
   assert.equal(issue({ kind: 'Upgrade' }), 'ok');
   for (let i = 0; i < 250; i++) advanceMatch(match);
   assert.equal(match.seats.west.tier, 2);
   assert.equal(issue({ ...farm, building: 'teuton_tower', x: farm.x + 1, z: farm.z + 5 }), 'ok');
+});
+
+test('coastal shipyards and remote outposts use terrain and team territory', () => {
+  const players = new Map([
+    ['west', { id: 'west', team: 1, resolvedCiv: 'teutons' }],
+    ['east', { id: 'east', team: 2, resolvedCiv: 'teutons' }],
+  ]);
+  const match = createMatch({ mapId: 'archipelago_river', gameSpeed: 'normal', players });
+  const builder = [...match.entities.values()].find(entity => entity.kind === 'villager' && entity.ownerId === 'west');
+  function issue(building, x, z) {
+    const command = parseCommand({ kind: 'Build', builderId: builder.id, building, x, z }, match);
+    assert.ok(command);
+    match.pending.set(match.tick + 1, [{ playerId: 'west', command }]);
+    return advanceMatch(match).commands[0].result;
+  }
+
+  assert.equal(issue('shipyard', 36, 55), 'invalid_placement');
+  assert.equal(issue('house', 55, 18), 'invalid_placement');
+  assert.equal(issue('storage', 150, 55), 'invalid_placement');
+  assert.equal(issue('storage', 51, 18), 'ok');
+  Object.assign(builder, { x: 55, z: 18 });
+  assert.equal(issue('house', 55, 18), 'ok');
+  assert.ok(Math.round(builder.x) !== 55 || Math.round(builder.z) !== 18);
+  assert.equal(issue('shipyard', 53, 98), 'ok');
 });

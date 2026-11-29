@@ -111,7 +111,7 @@ func _walls() -> void:
 	var near := Vector2i(5, -5)
 	var far := Vector2i(50, 0)
 	_check(not world.preview(0, "house", far, far).valid, "A house could be placed too far from the base.")
-	world.spawn("peasant", 1, Vector2(12, -5))
+	world.spawn("keep", 1, Vector2(22, -5))
 	_check(not world.preview(0, "house", near, near).valid, "A house could be placed too close to an opponent.")
 	_check(world.build(0, "house", Vector2i(-5, 0), Vector2i(-5, 0)) and world.population(0).y == 20,
 		"Valid house construction failed to add ten population.")

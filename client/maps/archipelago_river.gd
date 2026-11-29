@@ -47,9 +47,18 @@ func _ready() -> void:
 
 func ground_height(point: Vector2) -> float:
 	var height := _island_height(point)
-	if height < 0.15 and absf(point.x) <= 30.0 and absf(point.y - _ford_z(point.x)) <= 1.65:
+	if height < 0.15 and _on_shoal(point):
 		return 0.16
 	return height
+
+
+func _shoal_distance(point: Vector2) -> float:
+	var center := _ford_z(point.x)
+	return minf(absf(point.y - center), minf(absf(point.y + 22.0), absf(point.y - 23.0)))
+
+
+func _on_shoal(point: Vector2) -> bool:
+	return absf(point.x) <= 37.0 and _shoal_distance(point) <= 2.65
 
 
 func _island_height(point: Vector2) -> float:
@@ -67,7 +76,10 @@ func walkable(cell: Vector2i, naval: bool, placement: bool) -> bool:
 	var point := Vector2(cell)
 	var height := ground_height(point)
 	if naval:
-		return height < 0.15 and (not placement or _near_shore(point))
+		return (height < 0.15 or not placement and _on_shoal(point) and _island_height(point) < 0.15) \
+			and (not placement or _near_shore(point))
+	if not placement and _on_shoal(point):
+		return true
 	if height <= (0.65 if placement else 0.15):
 		return false
 	if not _blocked_slopes.has(cell):
@@ -170,6 +182,8 @@ func _make_islands() -> Array[Island]:
 	return [
 		_main_island(Vector2(-57, -8), Vector2(43, 40), 0.12, 1.0, _road_landing_x(0)),
 		_main_island(Vector2(57, 9), Vector2(43, 39), 2.9, 1.18, _road_landing_x(1)),
+		Island.new(Vector2(0, -22), Vector2(7, 4), 0.8, 0.34),
+		Island.new(Vector2(3, 23), Vector2(9, 5), 2.1, 0.38),
 		Island.new(Vector2(-7, -48), Vector2(9, 6), 2.0, 0.32),
 		Island.new(Vector2(19, 50), Vector2(10, 7), 5.2, 0.39),
 		Island.new(Vector2(-92, 39), Vector2(8, 6), 3.2, 0.33),
@@ -226,9 +240,8 @@ func _make_bathymetry() -> ImageTexture:
 				if island.is_near_coast(point, 16.0):
 					nearest = minf(nearest, island.shore_distance_squared(point))
 			var shore := sqrt(nearest)
-			var ford_center := _ford_z(point.x)
-			var ford := smoothstep(2.2, 7.3, absf(point.y - ford_center))
-			var ford_edge := smoothstep(22.0, 32.0, absf(point.x))
+			var ford := smoothstep(2.65, 7.3, _shoal_distance(point))
+			var ford_edge := smoothstep(29.0, 39.0, absf(point.x))
 			var depth := minf(shore * 1.30, lerpf(1.15, 16.0, maxf(ford, ford_edge)))
 			image.set_pixel(x, y, Color(shore / 16.0, depth / 16.0, 0.0))
 	return ImageTexture.create_from_image(image)

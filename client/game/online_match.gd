@@ -18,7 +18,7 @@ var _notice_until := 0
 
 func _ready() -> void:
 	online = true
-	world = World.new()
+	world = World.new(map.walkable, map.tower_ramp)
 	for color: String in Session.COLORS:
 		map.models.colors[Session.COLORS.find(color)] = Color(color)
 	var me := session.player()
@@ -68,6 +68,10 @@ func _snapshot() -> void:
 		var actor := _actor_from_record(record)
 		replacement[actor.id] = actor
 	world.actors = replacement
+	world.grid.occupied.clear()
+	for actor: Actor in replacement.values():
+		if not actor.is_unit():
+			world.grid.add(actor)
 	world.events.clear()
 	world.tick = session.tick
 	_prune_selection()
@@ -83,7 +87,10 @@ func _delta(delta: Dictionary) -> void:
 		var id := int(record.id)
 		var actor: Actor = world.actors.get(id)
 		if actor == null:
-			world.actors[id] = _actor_from_record(record)
+			actor = _actor_from_record(record)
+			world.actors[id] = actor
+			if not actor.is_unit():
+				world.grid.add(actor)
 			continue
 		var point := _world_point(Vector2(record.x, record.z))
 		var travel := point - actor.position
@@ -100,6 +107,9 @@ func _delta(delta: Dictionary) -> void:
 		actor.cooldown = float(record.nextAttackTick)
 		actor.order = _order_name(record)
 	for id: String in delta.removed:
+		var actor: Actor = world.actors.get(int(id))
+		if actor and not actor.is_unit():
+			world.grid.remove(actor)
 		world.actors.erase(int(id))
 	for outcome: Dictionary in delta.commands:
 		if outcome.result == "ok" and outcome.command.kind == "Build":
@@ -119,6 +129,7 @@ func _actor_from_record(record: Dictionary) -> Actor:
 	actor.kind = MODELS.get(record.kind, record.kind)
 	actor.faction = int(_owner_factions[record.ownerId])
 	actor.position = _world_point(Vector2(record.x, record.z))
+	actor.cell = Vector2i(actor.position.round())
 	actor.facing = Vector2.RIGHT if actor.position.x < 0 else Vector2.LEFT
 	if record.has("facing"):
 		actor.facing = Vector2(record.facing[0], record.facing[1])
@@ -271,13 +282,6 @@ func _update_plan() -> void:
 func _placement_error(point: Vector2, kind: String, spec: Dictionary, counts: Dictionary) -> String:
 	if not supports_building(kind) or not world.available(_own_faction, kind):
 		return "Building unavailable"
-	var naval := kind == "shipyard"
-	for tile in Grid.footprint(Vector2i(point.round()), spec.get("radius", 0)):
-		if not Grid.BOUNDS.has_point(tile) or not map.walkable(tile, naval, true):
-			return "Unsuitable ground"
-		if spec.get("tower", false) and not Catalog.WALLS.has(kind) and map.tower_ramp(tile):
-			return "Ramp passage"
-	var near_keep := false
 	if not counts.has(kind):
 		counts[kind] = 0
 		for actor: Actor in world.actors.values():
@@ -286,13 +290,7 @@ func _placement_error(point: Vector2, kind: String, spec: Dictionary, counts: Di
 	if counts[kind] >= spec.get("limit", 999):
 		return "Building limit reached"
 	counts[kind] += 1
-	for record: Dictionary in session.entities.values():
-		var distance := Vector2(record.x, record.z).distance_to(_server_point(point))
-		if record.kind == "keep" and record.ownerId == session.player_id and distance <= 25.0:
-			near_keep = true
-		if distance < maxf(1.0, spec.get("radius", 0)):
-			return "Occupied tile"
-	return "" if near_keep else "Too far from Keep"
+	return world.placement_reason(_own_faction, Vector2i(point.round()), kind, spec)
 
 
 func _commit_placement() -> bool:

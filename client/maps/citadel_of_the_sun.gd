@@ -39,10 +39,6 @@ func _height_at(point: Vector2) -> float:
 	return flat + lerpf(terrace, ramp, blend) + mesa
 
 
-func walkable(cell: Vector2i, naval: bool, placement: bool) -> bool:
-	return not naval and super.walkable(cell, false, placement)
-
-
 func tower_ramp(cell: Vector2i) -> bool:
 	return _hill_radius(Vector2(cell)) > 10.0 and _hill_radius(Vector2(cell)) < 21.0 		and mini(abs(cell.x), abs(cell.y)) < 4
 
@@ -53,7 +49,12 @@ func _terrain_color(point: Vector2, height: float, grade: float) -> Color:
 		return Color("#d5b587").lerp(Color("#a48560"), 0.16 + sin(point.x * 0.5) * 0.12)
 	if height > 3.0 or grade > 0.21:
 		return Color("#c69c70").lerp(Color("#94654d"), smoothstep(0.13, 0.6, grade))
-	return Color("#b0a065").lerp(Color("#dbba81"), 0.53 + sin(point.x * 0.23 + point.y * 0.12) * 0.27)
+	var sand := Color("#b0a065").lerp(Color("#dbba81"), 0.53 + sin(point.x * 0.23 + point.y * 0.12) * 0.27)
+	var oasis := INF
+	for index in [1, 2]:
+		var site: Vector2 = Sites.EXPANSIONS["citadel_of_the_sun"][index]
+		oasis = minf(oasis, minf(site.distance_to(point), site.distance_to(-point)))
+	return sand.lerp(Color("#8d9e5e"), 0.72 * (1.0 - smoothstep(4.0, 13.0, oasis)))
 
 
 func _add_landmarks() -> void:

@@ -35,6 +35,8 @@ func _height_at(point: Vector2) -> float:
 func walkable(cell: Vector2i, naval: bool, placement: bool) -> bool:
 	if not naval and placement and abs(cell.x) < 24 and _ice_distance(Vector2(cell)) < ICE_WIDTH + 1.0:
 		return false
+	if naval and not placement and abs(cell.x) <= 30 and _ice_distance(Vector2(cell)) < ICE_WIDTH + 1.0:
+		return super._height_at(Vector2(cell)) < 0.15
 	return super.walkable(cell, naval, placement)
 
 

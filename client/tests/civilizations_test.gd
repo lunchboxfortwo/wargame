@@ -56,7 +56,7 @@ func _teutons() -> void:
 	_check(infantry.hp == 180 and not world.train(keep.id, 0, "teutonic_knight"), "Teuton tier I lock.")
 	_check(not world.available(0, "stone_wall_gate") and not world.build(0, "stone_wall_gate", Vector2i(-3, -5),
 		Vector2i(-3, -5)), "Stone gate bypassed Tier II.")
-	_check(world.definition(0, "wheat_farm").cost.Wood == 28, "Feudal Granaries price.")
+	_check(world.definition(0, "wheat_farm").cost.Wood == 39, "Feudal Granaries price.")
 	_check(world.definition(0, "light_cavalry").is_empty(), "Teutons allowed light cavalry.")
 	for kind in ["stone_wall_segment", "stone_wall_gate", "stone_wall_tower"]:
 		_check(world.definition(0, kind).hp == 3000, "Masonry HP: " + kind)
@@ -93,7 +93,7 @@ func _teutons() -> void:
 
 func _vikings() -> void:
 	var world := _world("vikings")
-	_check(world.definition(0, "shipyard").cost == {"Wood": 38, "Metal": 20}, "Viking Shipyard price.")
+	_check(world.definition(0, "shipyard").cost == {"Wood": 71, "Metal": 30}, "Viking Shipyard price.")
 	_check(world.definition(0, "stone_wall_segment").hp == 2000 and not world.available(0, "stone_wall_tower"), "Viking stone tech.")
 	_check(world.definition(0, "catapult").is_empty() and world.definition(0, "heavy_knight").is_empty(),
 		"Viking heavy cavalry/artillery exclusions.")
@@ -154,7 +154,7 @@ func _vikings() -> void:
 
 func _ottomans() -> void:
 	var world := _world("ottomans")
-	_check(world.definition(0, "siege_workshop").cost.Wood == 64 and world.definition(0, "catapult").ticks == 170,
+	_check(world.definition(0, "siege_workshop").cost.Wood == 128 and world.definition(0, "catapult").ticks == 170,
 		"Imperial Foundry price and training time.")
 	_advance_tier(world)
 	var yard := world.spawn("siege_workshop", 0, Vector2(-5, -12))
@@ -210,7 +210,7 @@ func _japanese() -> void:
 		"Japanese exclusions.")
 	_check(is_equal_approx(world.definition(0, "spearman").attack.cooldown, Catalog.UNITS.spearman.attack.cooldown * 0.8),
 		"Bushido Steel Tier I cooldown.")
-	_check(world.definition(0, "storage").cost.Wood == 41 and world.definition(0, "shipyard").cost.Wood == 38
+	_check(world.definition(0, "storage").cost.Wood == 105 and world.definition(0, "shipyard").cost.Wood == 71
 		and world.definition(0, "fishing_boat").gather_rate == 1.25, "Coastal Harvest discount and gather rate.")
 	_check(is_equal_approx(world.definition(0, "wooden_wall_tower").attack.cooldown, 13 * 0.85),
 		"Watchtower Precision cooldown.")
@@ -224,7 +224,7 @@ func _japanese() -> void:
 	house.hp = 50
 	world.order_units(0, [worker.id], "repair", house.position, house.id)
 	_ticks(world, 200)
-	_check(house.hp == house.max_hp and world.stock(0).Wood == 486, "Japanese repair price (55% of restored HP's cost).")
+	_check(house.hp == house.max_hp and world.stock(0).Wood == 482, "Japanese repair price (55% of restored HP's cost).")
 	_advance_tier(world)
 	var samurai := world.definition(0, "samurai")
 	_check(samurai.attack.cooldown == 7.5 and Combat.damage(samurai.attack, ["HeavyWarrior", "Unique"]) == 39
