@@ -62,7 +62,7 @@ func _seed_match() -> void:
 		["keep", 1, 33, 6], ["house", 1, 38, 3], ["barracks", 1, 37, 11],
 		["wheat_farm", 1, 30, 11], ["siege_workshop", 1, 30, 15],
 	]:
-		world.spawn(entry[0], entry[1], Vector2(entry[2], entry[3]))
+		world.spawn(entry[0], entry[1], _showcase_point(Vector2(entry[2], entry[3])))
 
 	for x in range(18, 28):
 		var kind := "stone_wall_segment"
@@ -72,37 +72,46 @@ func _seed_match() -> void:
 			kind = "stone_wall_gate"
 		elif x == 27:
 			kind = "stone_wall_stairs"
-		world.spawn(kind, 1, Vector2(x, 3), Vector2.UP)
+		world.spawn(kind, 1, _showcase_point(Vector2(x, 3)), Vector2.UP)
 
-	var wood := world.add_source("oak_tree", Vector2(-44, 0), "Wood", 160)
-	var metal := world.add_source("metal_ore", Vector2(-44, -5), "Metal", 180)
-	var gold := world.add_source("gold_ore", Vector2(-31, 6), "Gold", 160)
+	var wood := world.add_source("oak_tree", _showcase_point(Vector2(-44, 0)), "Wood", 160)
+	var metal := world.add_source("metal_ore", _showcase_point(Vector2(-44, -5)), "Metal", 180)
+	var gold := world.add_source("gold_ore", _showcase_point(Vector2(-31, 6)), "Gold", 160)
 	var farm := _actor_of_kind("wheat_farm", 0)
 	for source in [wood, metal, gold, farm]:
-		var at: Vector2 = source.position + Vector2(0.0, -1.7) if source != farm else Vector2(-34, 1)
+		var at: Vector2 = source.position + Vector2(0.0, -1.7) if source != farm else _showcase_point(Vector2(-34, 1))
 		var worker := world.spawn("peasant", 0, at)
 		world.order_units(0, [worker.id], "gather", source.position, source.id)
-	world.add_source("pine_tree", Vector2(-20, -7), "Wood", 175)
-	world.add_source("oak_tree", Vector2(41, 4), "Wood", 175)
-	world.add_source("gold_ore", Vector2(38, -3), "Gold", 175)
-	world.add_source("metal_ore", Vector2(27, 9), "Metal", 175)
+	world.add_source("pine_tree", _showcase_point(Vector2(-20, -7)), "Wood", 175)
+	world.add_source("oak_tree", _showcase_point(Vector2(41, 4)), "Wood", 175)
+	world.add_source("gold_ore", _showcase_point(Vector2(38, -3)), "Gold", 175)
+	world.add_source("metal_ore", _showcase_point(Vector2(27, 9)), "Metal", 175)
 
 	for entry in [
 		["peasant", 0, -32, 2], ["peasant", 0, -30, 2],
 		["spearman", 0, -27, 1], ["spearman", 0, -25, 1], ["swordsman", 0, -23, 0],
 		["archer", 0, -27, 3], ["archer", 0, -25, 3], ["catapult", 0, -22, 3],
-		["fishing_boat", 0, -16, 14], ["spearman", 1, 22, 6], ["spearman", 1, 24, 6],
+		["fishing_boat", 0, -10, 16], ["spearman", 1, 22, 6], ["spearman", 1, 24, 6],
 		["archer", 1, 21, 8], ["archer", 1, 25, 8], ["heavy_knight", 1, 26, 6],
 		["battering_ram", 1, 22, 10], ["war_galley", 1, 7, -15],
 	]:
 		var faction: int = entry[1]
-		world.spawn(entry[0], faction, Vector2(entry[2], entry[3]), Vector2.RIGHT if faction == 0 else Vector2.LEFT)
+		world.spawn(entry[0], faction, _showcase_point(Vector2(entry[2], entry[3])), Vector2.RIGHT if faction == 0 else Vector2.LEFT)
 
-	Setup.add_resource_clusters(world, Vector2(-34, -5), 1)
-	Setup.add_resource_clusters(world, Vector2(33, 6), -1)
+	Setup.add_resource_clusters(world, Setup.keep_position(map.map_id, 0), 1)
+	Setup.add_resource_clusters(world, Setup.keep_position(map.map_id, 1), -1)
 	var fishing := _actor_of_kind("fishing_boat", 0)
-	world.order_units(0, [fishing.id], "move", Vector2(-4, 17))
+	world.order_units(0, [fishing.id], "move", Vector2(-7, 28))
 	selected = [_actor_of_kind("peasant", 0, true).id]
+
+
+# Preserve the staged opening formation while moving it with the wider islands.
+func _showcase_point(point: Vector2) -> Vector2:
+	if absf(point.x) < 17.0:
+		return (point * Vector2(1.7, 1.65)).round()
+	var faction := 0 if point.x < 0 else 1
+	var old_keep := Vector2(-34, -5) if faction == 0 else Vector2(33, 6)
+	return Setup.keep_position(map.map_id, faction) + point - old_keep
 
 
 func _actor_of_kind(kind: String, faction: int, idle := false) -> Actor:

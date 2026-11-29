@@ -5,9 +5,12 @@ const Props := preload("res://maps/diorama_props.gd")
 const Match := preload("res://game/skirmish.gd")
 const Models := preload("res://rendering/models.gd")
 const WATER := preload("res://maps/shoreline.gdshader")
-const WATER_SIZE := 190.0
+const Grid := preload("res://sim/grid.gd")
+const MAP_SCALE := Vector2(1.7, 1.65)
+const WATER_SIZE := 720.0
+const BATHYMETRY_RESOLUTION := 512
 const MAX_GRADE := 0.95
-const ROAD_LANDING_X := 12.0
+const ROAD_LANDING_X := 21.0
 const ROAD_INLAND_FRACTION := 0.20
 const SLOPE_SAMPLES := [
 	Vector2(0.55, 0), Vector2(-0.55, 0), Vector2(0, 0.55), Vector2(0, -0.55),
@@ -46,7 +49,7 @@ func ground_height(point: Vector2) -> float:
 	var height := -INF
 	for island in _islands:
 		height = maxf(height, island.ground_height(point))
-	if height < 0.15 and absf(point.x) <= 16.0 and absf(point.y - _ford_z(point.x)) <= 1.65:
+	if height < 0.15 and absf(point.x) <= 30.0 and absf(point.y - _ford_z(point.x)) <= 1.65:
 		return 0.16
 	return height
 
@@ -85,7 +88,7 @@ func _too_steep(point: Vector2, height: float) -> bool:
 
 func _near_shore(point: Vector2) -> bool:
 	for island in _islands:
-		if point.distance_squared_to(island.center) < 760 and island.shore_distance_squared(point) < 16.0:
+		if point.distance_squared_to(island.center) < 3600.0 and island.shore_distance_squared(point) < 16.0:
 			return true
 	return false
 
@@ -115,7 +118,8 @@ func pick_ground(screen: Vector2) -> Vector2:
 
 
 func _ford_z(x: float) -> float:
-	return 1.3 + x * 0.18 + sin(x * 0.32) * 1.2
+	var local_x := x / MAP_SCALE.x
+	return MAP_SCALE.y * (1.3 + local_x * 0.18 + sin(local_x * 0.32) * 1.2)
 
 func _add_lighting() -> void:
 	var environment := Environment.new()
@@ -149,18 +153,18 @@ func _add_lighting() -> void:
 	sun.shadow_bias = 0.10
 	sun.shadow_normal_bias = 1.1
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 175.0
+	sun.directional_shadow_max_distance = 400.0
 	sun.directional_shadow_split_1 = 0.58
 	add_child(sun)
 
 func _make_islands() -> Array[Island]:
 	return [
-		_main_island(Vector2(-33.5, -5), Vector2(25, 23), 0.12, 1.0, -12.0),
-		_main_island(Vector2(33, 6), Vector2(24.3, 22), 2.9, 1.18, 12.0),
-		Island.new(Vector2(-4, -29), Vector2(5.2, 3.5), 2.0, 0.32),
-		Island.new(Vector2(11, 30), Vector2(5.8, 4.1), 5.2, 0.39),
-		Island.new(Vector2(-55, 23), Vector2(5.5, 3.6), 3.2, 0.33),
-		Island.new(Vector2(51, -22), Vector2(4.2, 5.1), 1.2, 0.36),
+		_main_island(Vector2(-57, -8), Vector2(43, 40), 0.12, 1.0, -ROAD_LANDING_X),
+		_main_island(Vector2(57, 9), Vector2(43, 39), 2.9, 1.18, ROAD_LANDING_X),
+		Island.new(Vector2(-7, -48), Vector2(9, 6), 2.0, 0.32),
+		Island.new(Vector2(19, 50), Vector2(10, 7), 5.2, 0.39),
+		Island.new(Vector2(-92, 39), Vector2(8, 6), 3.2, 0.33),
+		Island.new(Vector2(88, -38), Vector2(7, 9), 1.2, 0.36),
 	]
 
 
@@ -202,7 +206,7 @@ func _add_water() -> void:
 
 func _make_bathymetry() -> ImageTexture:
 	# Red stores the shoreline distance. Green stores the stylized water depth.
-	const RESOLUTION := 192
+	const RESOLUTION := BATHYMETRY_RESOLUTION
 	var image := Image.create_empty(RESOLUTION, RESOLUTION, false, Image.FORMAT_RG8)
 	for y in RESOLUTION:
 		var z := ((float(y) + 0.5) / RESOLUTION - 0.5) * WATER_SIZE
@@ -210,12 +214,12 @@ func _make_bathymetry() -> ImageTexture:
 			var point := Vector2(((float(x) + 0.5) / RESOLUTION - 0.5) * WATER_SIZE, z)
 			var nearest := 256.0
 			for island in _islands:
-				if point.distance_squared_to(island.center) < 2600.0:
+				if point.distance_squared_to(island.center) < 4800.0:
 					nearest = minf(nearest, island.shore_distance_squared(point))
 			var shore := sqrt(nearest)
 			var ford_center := _ford_z(point.x)
 			var ford := smoothstep(2.2, 7.3, absf(point.y - ford_center))
-			var ford_edge := smoothstep(10.0, 19.0, absf(point.x))
+			var ford_edge := smoothstep(22.0, 32.0, absf(point.x))
 			var depth := minf(shore * 1.30, lerpf(1.15, 16.0, maxf(ford, ford_edge)))
 			image.set_pixel(x, y, Color(shore / 16.0, depth / 16.0, 0.0))
 	return ImageTexture.create_from_image(image)

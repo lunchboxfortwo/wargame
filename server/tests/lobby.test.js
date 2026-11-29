@@ -99,11 +99,11 @@ function mirror(snapshot) {
 test('every map is listed and starts a match on the requested battlefield', async t => {
   const app = await fixture(t);
   for (const [mapId, mapName, width, height] of [
-    ['archipelago_river', 'Archipelago River', 96, 64],
-    ['twin_castles', 'Twin Castles', 80, 80],
-    ['frostfjord_crossing', 'Frostfjord Crossing', 96, 76],
-    ['three_beacons', 'Three Beacons', 96, 76],
-    ['citadel_of_the_sun', 'Citadel of the Sun', 96, 76],
+    ['archipelago_river', 'Archipelago River', 201, 131],
+    ['twin_castles', 'Twin Castles', 201, 131],
+    ['frostfjord_crossing', 'Frostfjord Crossing', 201, 131],
+    ['three_beacons', 'Three Beacons', 201, 131],
+    ['citadel_of_the_sun', 'Citadel of the Sun', 201, 131],
   ]) {
     const creation = await post(app, { hostName: 'Harbor', mapId, botCount: 1 });
     assert.equal(creation.status, 201);
@@ -193,8 +193,8 @@ test('directory, ready room, ordered match and exact mobile reconnect', { timeou
   const hostScout = namedEntity(startedHost, hostId, 'scout');
   const guestScout = namedEntity(startedHost, guestId, 'scout');
   const guestVillager = namedEntity(startedHost, guestId, 'villager');
-  const move = { kind: 'Move', unitIds: [hostScout.id], x: 20, z: 12 };
-  const build = { kind: 'Build', builderId: guestVillager.id, building: 'house', x: 68, z: 16 };
+  const move = { kind: 'Move', unitIds: [hostScout.id], x: hostScout.x + 4, z: hostScout.z };
+  const build = { kind: 'Build', builderId: guestVillager.id, building: 'house', x: guestVillager.x + 2, z: guestVillager.z + 4 };
   const attack = { kind: 'Attack', unitIds: [guestScout.id], targetId: hostScout.id };
 
   host.send('C2S_COMMAND', { sequence: 2, tick: 1, command: move });
@@ -238,7 +238,7 @@ test('directory, ready room, ordered match and exact mobile reconnect', { timeou
     { kind: 'Attack', targetId: hostScout.id });
 
   const pendingTick = attackTick + 15;
-  const queued = { ...build, building: 'farm', x: 70 };
+  const queued = { ...build, building: 'farm', x: build.x + 2 };
   guest.send('C2S_COMMAND', { sequence: 3, tick: pendingTick, command: queued });
   assert.equal((await guest.take(ACK)).tick, pendingTick);
   const lost = once(guest.socket, 'close');
@@ -373,21 +373,21 @@ test('construction prices civilization perks and places an entire wall with a di
     match.pending.set(match.tick + 1, [{ playerId: 'west', command }]);
     return advanceMatch(match).commands[0].result;
   }
-  const farm = { kind: 'Build', builderId: villager.id, building: 'farm', x: 16, z: 16 };
+  const farm = { kind: 'Build', builderId: villager.id, building: 'farm', x: villager.x + 2, z: villager.z + 4 };
   assert.equal(issue(farm), 'ok');
   assert.equal(stock.Wood, balance - 28);
-  assert.deepEqual(villager.order, { kind: 'BuildSite', x: 16, z: 16 });
+  assert.deepEqual(villager.order, { kind: 'BuildSite', x: farm.x, z: farm.z });
 
-  const wall = { ...farm, building: 'wooden_wall_segment', x: 18, z: 18, start: { x: 16, z: 18 } };
+  const wall = { ...farm, building: 'wooden_wall_segment', x: farm.x + 2, z: farm.z + 2, start: { x: farm.x, z: farm.z + 2 } };
   assert.equal(issue(wall), 'ok');
   assert.equal(stock.Wood, balance - 37);
   const structureCount = match.entities.size;
-  assert.equal(issue({ ...wall, x: 20 }), 'invalid_placement');
+  assert.equal(issue({ ...wall, x: wall.x + 2 }), 'invalid_placement');
   assert.equal(match.entities.size, structureCount);
   assert.equal(stock.Wood, balance - 37);
   assert.equal(issue({ ...farm, building: 'teuton_tower' }), 'build_locked');
   assert.equal(issue({ kind: 'Upgrade' }), 'ok');
   for (let i = 0; i < 250; i++) advanceMatch(match);
   assert.equal(match.seats.west.tier, 2);
-  assert.equal(issue({ ...farm, building: 'teuton_tower', x: 17, z: 21 }), 'ok');
+  assert.equal(issue({ ...farm, building: 'teuton_tower', x: farm.x + 1, z: farm.z + 5 }), 'ok');
 });

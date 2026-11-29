@@ -11,8 +11,6 @@ var session: Session
 var _owner_factions := {}
 var _own_faction := -1
 var _opposing_team := false
-var _scale := Vector2.ONE
-var _skew := 0.0
 var _result := ""
 var _notice := ""
 var _notice_until := 0
@@ -21,15 +19,6 @@ var _notice_until := 0
 func _ready() -> void:
 	online = true
 	world = World.new()
-	# The online maps use centered world coordinates. Keep the starting seats on land.
-	match map.map_id:
-		"archipelago_river":
-			_scale = Vector2(1.0, 0.44)
-			_skew = 0.16
-		"twin_castles":
-			_scale = Vector2(1.15, 0.50)
-		_:
-			_scale = Vector2(1.0, 0.48)
 	for color: String in Session.COLORS:
 		map.models.colors[Session.COLORS.find(color)] = Color(color)
 	var me := session.player()
@@ -154,14 +143,11 @@ func _order_name(record: Dictionary) -> String:
 
 
 func _world_point(point: Vector2) -> Vector2:
-	var mapped := (point - session.bounds * 0.5) * _scale
-	mapped.y += mapped.x * _skew + 1.0
-	return mapped
+	return point - (session.bounds * 0.5).floor()
 
 
 func _server_point(point: Vector2) -> Vector2:
-	var mapped := Vector2(point.x, point.y - point.x * _skew - 1.0)
-	return mapped / _scale + session.bounds * 0.5
+	return point + (session.bounds * 0.5).floor()
 
 
 func _controlled_faction() -> int:

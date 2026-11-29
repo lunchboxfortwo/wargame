@@ -9,6 +9,7 @@ func _init() -> void:
 
 
 func _shore_distance(point: Vector2) -> float:
+	point /= MAP_SCALE
 	var bay := point.distance_to(Vector2(2, 43)) - 23.0 + 1.7 * sin(point.x * 0.21)
 	var edge := 38.0 - Vector2(point.x * 0.56, point.y + 1.0).length()
 	return minf(edge, bay)
@@ -16,6 +17,7 @@ func _shore_distance(point: Vector2) -> float:
 
 func _height_at(point: Vector2) -> float:
 	var base := super._height_at(point)
+	point /= MAP_SCALE
 	var ridge := 4.55 * (1.0 - smoothstep(0.27, 1.0, Vector2(point.x / 28.0, (point.y + 21) / 12.0).length()))
 	var ruins := 2.1 * (1.0 - smoothstep(0.37, 1.0, Vector2(point.x / 15.0, point.y / 10.5).length()))
 	var rolls := 0.4 * (1.0 + cos(point.x * 0.24 - point.y * 0.17))

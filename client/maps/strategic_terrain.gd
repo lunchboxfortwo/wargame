@@ -1,7 +1,8 @@
 extends "res://maps/archipelago_river.gd"
 
 const Sites := preload("res://sim/strategic_sites.gd")
-const MESH_BOUNDS := Rect2i(-76, -48, 152, 96)
+const MESH_BOUNDS := Rect2i(Grid.BOUNDS.position - Vector2i(5, 5), Grid.BOUNDS.size + Vector2i(11, 11))
+const MESH_STEP := 2
 
 
 func _ready() -> void:
@@ -10,7 +11,7 @@ func _ready() -> void:
 	super._ready()
 
 
-# Interpolate the same triangles used by the mesh for picking, buildings and movement.
+# Keep exact one-cell height interpolation for gameplay as the visual mesh uses larger triangles.
 func ground_height(point: Vector2) -> float:
 	var cell := point.floor()
 	var fraction := point - cell
@@ -48,13 +49,13 @@ func _terrain_color(point: Vector2, height: float, grade: float) -> Color:
 func _add_terrain() -> void:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for z in range(MESH_BOUNDS.position.y, MESH_BOUNDS.end.y):
-		for x in range(MESH_BOUNDS.position.x, MESH_BOUNDS.end.x):
+	for z in range(MESH_BOUNDS.position.y, MESH_BOUNDS.end.y, MESH_STEP):
+		for x in range(MESH_BOUNDS.position.x, MESH_BOUNDS.end.x, MESH_STEP):
 			var point := Vector2(x, z)
 			var a := _vertex(point)
-			var b := _vertex(point + Vector2.RIGHT)
-			var c := _vertex(point + Vector2.DOWN)
-			var d := _vertex(point + Vector2.ONE)
+			var b := _vertex(point + Vector2.RIGHT * MESH_STEP)
+			var c := _vertex(point + Vector2.DOWN * MESH_STEP)
+			var d := _vertex(point + Vector2.ONE * MESH_STEP)
 			_triangle(surface, a, b, d, 0.0)
 			_triangle(surface, a, d, c, 1.0)
 	var terrain := MeshInstance3D.new()
@@ -84,7 +85,7 @@ func _triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, face: f
 
 
 func _make_bathymetry() -> ImageTexture:
-	const RESOLUTION := 192
+	const RESOLUTION := BATHYMETRY_RESOLUTION
 	var image := Image.create_empty(RESOLUTION, RESOLUTION, false, Image.FORMAT_RG8)
 	for z in RESOLUTION:
 		for x in RESOLUTION:

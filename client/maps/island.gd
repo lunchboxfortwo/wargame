@@ -1,8 +1,8 @@
 extends RefCounted
 
 const STEPS := 48
-const SCALES := [1.13, 1.0, 0.87, 0.79, 0.73, 0.64, 0.61, 0.53, 0.37, 0.15]
-const HEIGHTS := [-2.8, 0.05, 0.68, 1.22, 1.63, 1.92, 4.30, 4.70, 4.82, 4.82]
+const SCALES := [1.13, 1.0, 0.92, 0.87, 0.82, 0.77, 0.68, 0.61, 0.37, 0.15]
+const HEIGHTS := [-2.8, 0.05, 0.68, 1.22, 1.85, 2.38, 4.30, 4.70, 4.82, 4.82]
 const BANDS := [
 	Color("#b5ad75"), Color("#e4ce9b"), Color("#aeb583"), Color("#729951"),
 	Color("#63894c"), Color("#858976"), Color("#a3a691"), Color("#5d914e"),
@@ -39,7 +39,7 @@ func _init(origin: Vector2, radii: Vector2, shape_phase: float, elevation: float
 				y += sin(7.0 * angle + phase) * 0.17 * height_scale
 			if not road_axis.is_zero_approx() and ring >= 2 and ring <= 7:
 				var blend := smoothstep(0.86, 0.98, direction.dot(road_axis))
-				var grade := clampf(inverse_lerp(1.0, 0.52, inset), 0.0, 1.0)
+				var grade := clampf(inverse_lerp(1.0, 0.61, inset), 0.0, 1.0)
 				y = lerpf(y, lerpf(0.05, 4.82, grade) * height_scale, blend)
 			points.append(Vector3(point.x, y, point.y))
 		rings.append(points)

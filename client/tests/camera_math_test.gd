@@ -22,13 +22,27 @@ func _initialize() -> void:
 			check(CameraController.clamp_focus(Vector2.ZERO, 65.0, aspect, yaw) == Vector2.ZERO,
 				"center of the map is unchanged")
 	for side in [-1, 1]:
-		var home := Vector2(34 * side, 5 * side)
+		var home := Vector2(58 * side, 8 * side)
 		var enemy := -home
 		var yaw := CameraController.opening_yaw(home, enemy)
 		check(home.rotated(yaw).y > enemy.rotated(yaw).y, "local Keep is south on either side")
 		var near := CameraController.clamp_focus(home * 4.0, 17.0, 9.0 / 16.0, yaw)
 		var far := CameraController.clamp_focus(enemy * 4.0, 17.0, 9.0 / 16.0, yaw)
 		check((near - home).dot(home) > 0 and (far - enemy).dot(enemy) > 0, "portrait pan reaches past either Keep")
+	for aspect in [9.0 / 20.0, 16.0 / 9.0, 20.0 / 9.0]:
+		for yaw in [-PI / 2.0, PI / 4.0]:
+			var span := CameraController.overview_span(aspect, yaw)
+			for x in [-100, 100]:
+				for z in [-65, 65]:
+					var point := Vector2(x, z)
+					var focus := CameraController.clamp_focus(point, CameraController.MIN_SPAN, aspect, yaw)
+					var projected := (point - focus).rotated(yaw)
+					check(absf(projected.x) * 2.0 <= CameraController.MIN_SPAN * aspect
+						and absf(projected.y) * 2.0 * sin(CameraController.PITCH) <= CameraController.MIN_SPAN,
+						"panning can bring the exact corner into view at maximum zoom")
+					var corner := point.rotated(yaw)
+					check(absf(corner.x) * 2.0 <= span * aspect, "overview includes the far horizontal edge")
+					check(absf(corner.y) * 2.0 * sin(CameraController.PITCH) <= span, "overview includes the far vertical edge")
 	if failures == 0:
 		print("Camera zoom and bounds tests passed.")
 	quit(1 if failures else 0)

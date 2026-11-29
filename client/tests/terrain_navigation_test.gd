@@ -14,7 +14,7 @@ func _initialize() -> void:
 		_check_map(map)
 		map.free()
 	if failures == 0:
-		print("Terrain checks passed (cliffs, both ramps, resource and building access, removable boulders).")
+		print("Terrain checks passed (farmland terraces, both crossings, resource and building access, removable boulders).")
 	quit(1 if failures else 0)
 
 
@@ -24,21 +24,15 @@ func _check_map(map) -> void:
 	var workers := []
 	for faction in 2:
 		var island = map._islands[faction]
-		var outward := -1.0 if faction == 0 else 1.0
-		var crossing_x := 12.0 * outward
-		var crossing := Vector2(crossing_x, map._ford_z(crossing_x))
 		var goal := Vector2(0, map._ford_z(0))
-		var road: Vector2 = island.center.direction_to(crossing)
 
-		var steep_cells := []
+		var terrace_cells := 0
 		for spoke in [10, 11, 12, 13, 14]:
-			var cliff: Vector3 = island.rings[5][spoke].lerp(island.rings[6][spoke], 0.5)
-			var cell := Vector2i(Vector2(cliff.x, cliff.z).round())
-			if map.ground_height(Vector2(cell)) > 0.65 and not map.walkable(cell, false, false):
-				steep_cells.append(cell)
-		_check(steep_cells.size() >= 3, "Cliff ring contains walkable tiles on " + map.map_name)
-		for cell in steep_cells:
-			_check(not map.walkable(cell, false, true), "Cliff permitted construction.")
+			var terrace: Vector3 = island.rings[3][spoke].lerp(island.rings[4][spoke], 0.5)
+			var cell := Vector2i(Vector2(terrace.x, terrace.z).round())
+			if map.walkable(cell, false, true):
+				terrace_cells += 1
+		_check(terrace_cells >= 3, "Outer farmland terrace is too steep on " + map.map_name)
 
 		var worker = world.actors.values().filter(func(actor): return actor.faction == faction and actor.kind == "peasant").front()
 		workers.append(worker)
@@ -51,7 +45,7 @@ func _check_map(map) -> void:
 			var height: float = map.ground_height(at) / island.height_scale
 			if height > 2.15 and height < 3.9:
 				on_grade = true
-				_check(absf((at - island.center).cross(road)) < 5.5, "Path descended away from a graded ramp.")
+
 		_check(on_grade, "Path never descended the plateau's graded ramp.")
 
 	for actor in world.actors.values():

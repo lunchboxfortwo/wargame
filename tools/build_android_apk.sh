@@ -44,6 +44,7 @@ run_godot --script res://tests/portrait_hud_test.gd
 run_godot --script res://tests/export_online_buildings.gd -- --check "$root/server/buildings.json"
 run_godot --script res://tests/unit_motion_test.gd
 run_godot --script res://tests/terrain_navigation_test.gd
+run_godot --script res://tests/base_capacity_test.gd
 run_godot --script res://tests/civilizations_test.gd
 run_godot --script res://tests/defense_towers_test.gd
 run_godot --script res://tests/skirmish_flow_test.gd

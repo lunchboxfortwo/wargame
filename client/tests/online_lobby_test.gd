@@ -61,20 +61,22 @@ func _run() -> void:
 		"Both clients received the battlefield and the launcher opened the arena."):
 		return
 
+	if not _check(_host.bounds == Vector2(201, 131) and _guest.bounds == _host.bounds, "Both clients received the expanded server bounds."):
+		return
 	var scout := _unit(_host.player_id, "scout")
 	var builder := _unit(_host.player_id, "villager")
 	var enemy := _unit(_guest.player_id, "scout")
 	# A zero lead guarantees one late admission and exercises same-sequence retry.
 	_host._lead = 0
-	_host.command({"kind": "Move", "unitIds": [scout], "x": 46, "z": 12})
-	if not _place_building(builder, "Build House", Vector2(18, 17), true):
+	_host.command({"kind": "Move", "unitIds": [scout], "x": 98, "z": 55})
+	if not _place_building(builder, "Build House", Vector2(48, 60), true):
 		return
-	_guest.command({"kind": "Move", "unitIds": [enemy], "x": 48, "z": 12})
-	if not await _until(func(): return (_in_sync() and _host.entities[scout].x > 16
-			and not _unit(_host.player_id, "house").is_empty() and _guest.entities[enemy].x < 80), "Move and a house placed by touch synchronized."):
+	_guest.command({"kind": "Move", "unitIds": [enemy], "x": 102, "z": 55})
+	if not await _until(func(): return (_in_sync() and _host.entities[scout].x > 46
+			and not _unit(_host.player_id, "house").is_empty() and _guest.entities[enemy].x < 154), "Move and a house placed by touch synchronized."):
 		return
 	_host.command({"kind": "Attack", "unitIds": [scout], "targetId": enemy})
-	if not await _until(func(): return _in_sync() and _guest.entities[enemy].hp < 200, "Attack damage synchronized.", 12.0):
+	if not await _until(func(): return _in_sync() and _guest.entities[enemy].hp < 200, "Attack damage synchronized.", 20.0):
 		return
 	if not _check(_host.next_sequence == 4 and _host.last_accepted_tick > 0 and _host._lead > 0, "Late order retried with the original sequence and a new target tick."):
 		return
@@ -88,7 +90,7 @@ func _run() -> void:
 	_guest._peer.close(1011, "Test transport loss")
 	if not await _until(func(): return _guest.status == "reconnecting", "Lost transport triggered automatic reconnect."):
 		return
-	if not _place_building(builder, "Build Farm", Vector2(20, 17), false):
+	if not _place_building(builder, "Build Farm", Vector2(50, 60), false):
 		return
 	if not await _until(func(): return (saw_snapshot[0] and _in_sync() and _guest.tick > last_tick
 			and not _unit(_host.player_id, "farm").is_empty()), "Reconnect received the farm placed by mouse and resumed live deltas."):
@@ -96,8 +98,8 @@ func _run() -> void:
 	if not _check(_guest.player_token == token and _guest.player_id == seat and _guest.next_sequence == 2,
 			"Reconnect preserved the same seat and sequence."):
 		return
-	_guest.command({"kind": "Move", "unitIds": [enemy], "x": 51, "z": 12})
-	if not await _until(func(): return _in_sync() and _guest.next_sequence == 3 and _guest.entities[enemy].x >= 50,
+	_guest.command({"kind": "Move", "unitIds": [enemy], "x": 105, "z": 55})
+	if not await _until(func(): return _in_sync() and _guest.next_sequence == 3 and _guest.entities[enemy].x >= 104,
 			"The reconnected client could issue orders."):
 		return
 	if not await _leave_match():

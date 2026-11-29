@@ -374,7 +374,7 @@ func _step_structure(actor: Actor) -> void:
 		if locked != actor.definition.get("locked", false):
 			actor.definition = actor.definition.duplicate()
 			actor.definition["locked"] = locked
-			grid.changed_gate()
+			grid.changed_gate(actor)
 		actor.gate_open = open
 	# Legacy wall layouts without civilizations use their towers as rampart positions only.
 	if actor.definition.has("attack") and (not actor.is_wall() or not factions[actor.faction].civ.is_empty()

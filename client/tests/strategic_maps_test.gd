@@ -89,8 +89,8 @@ func _check_frostfjord(world: World) -> void:
 func _check_beacons(map, world: World) -> void:
 	_check(world.beacons.size() == 3, "Three Beacons did not seed all stations.")
 	_check(_has_shipyard_site(world) and _find(world, "fish_shoal", -1) != null, "The southern bay lacked a naval economy.")
-	var harbor := world.spawn("fishing_boat", 0, Vector2(-5, 26))
-	_check(not world.grid.path(harbor, Vector2(9, 34), 0.0).is_empty(), "Ships could not navigate the southern bay.")
+	var harbor := world.spawn("fishing_boat", 0, Vector2(-8, 43))
+	_check(not world.grid.path(harbor, Vector2(15, 55), 0.0).is_empty(), "Ships could not navigate the southern bay.")
 	world._remove(harbor)
 	world.controllers.clear()
 	map.skirmish._select([])
@@ -170,9 +170,11 @@ func _check_citadel(map, world: World) -> void:
 			vault[actor.resource] += actor.supply
 	_check(towers == 2 and walls > 40 and garrison.size() == 6 and vault.Gold >= 4500 and vault.Metal >= 4500,
 		"Citadel was missing walls, towers, troops or central ore.")
-	_check(map.ground_height(Vector2.ZERO) > map.ground_height(Vector2(-25, 0)) + 4.0
-		and not world.grid.traversable(Vector2i(12, 7)) and not world.grid.traversable(Vector2i(0, 29), true),
+	_check(map.ground_height(Vector2.ZERO) > map.ground_height(Vector2(-36, 0)) + 4.0
+		and not world.grid.traversable(Vector2i(17, 10)) and not world.grid.traversable(Vector2i(0, 29), true),
 		"The raised citadel should have steep faces and no naval route.")
+	for edge in [Vector2(-105, 0), Vector2(105, 0), Vector2(0, -70), Vector2(0, 70)]:
+		_check(map.ground_height(edge) < 0.15, "Citadel terrain reaches the mesh boundary above water.")
 	var worker := _find(world, "peasant", 0)
 	_check(world.grid.path(worker, Vector2.ZERO, 0.0).is_empty(), "The unbreached walls did not enclose the vault.")
 	for cell: Vector2i in Sites.CITADEL_GATES:
@@ -183,13 +185,13 @@ func _check_citadel(map, world: World) -> void:
 		_check(not world.grid.path(worker, gate.position, 1.5).is_empty(), "Unreachable gate approach at %s." % cell)
 	var first_gate: Actor = world.grid.occupied[Sites.CITADEL_GATES[3]]
 	for offset in [-1.5, -0.5, 0.5, 1.5]:
-		var ram := world.spawn("battering_ram", 0, Vector2(-13, offset))
+		var ram := world.spawn("battering_ram", 0, Vector2(-17, offset))
 		world.order_units(0, [ram.id], "attack", first_gate.position, first_gate.id)
 	_steps(world, 250)
 	_check(not world.actors.has(first_gate.id) and not world.grid.path(worker, Vector2.ZERO, 0.0).is_empty(),
 		"Siege attacks did not open a usable path to the vault.")
 	for faction in 2:
-		var at := Vector2(-11 if faction == 0 else 11, 0)
+		var at := Vector2(-15 if faction == 0 else 15, 0)
 		var probe := world.spawn("peasant", faction, at)
 		_steps(world, 20)
 		_check(probe.hp < probe.max_hp, "The garrison ignored player %d." % faction)
@@ -248,8 +250,8 @@ func _soak(map) -> void:
 
 
 func _has_shipyard_site(world: World) -> bool:
-	for z in range(-35, 36):
-		for x in range(-62, 63):
+	for z in range(Grid.BOUNDS.position.y, Grid.BOUNDS.end.y):
+		for x in range(Grid.BOUNDS.position.x, Grid.BOUNDS.end.x):
 			if Grid.footprint(Vector2i(x, z), 1).all(func(cell: Vector2i) -> bool:
 				return world.grid.traversable(cell, true, true)):
 				return true

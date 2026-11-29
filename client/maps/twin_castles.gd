@@ -1,6 +1,6 @@
 extends "res://maps/archipelago_river.gd"
 
-const BRIDGE_HALF_SPAN := 12.0
+const BRIDGE_HALF_SPAN := ROAD_LANDING_X
 const BRIDGE_HALF_WIDTH := 2.25
 const DECK_HEIGHT := 0.76
 
@@ -12,8 +12,8 @@ func _init() -> void:
 
 func _make_islands() -> Array[Island]:
 	return [
-		_main_island(Vector2(-34, -3), Vector2(29, 37), 0.40, 1.30, -12.0),
-		_main_island(Vector2(34, 4), Vector2(29, 38), 2.88, 1.35, 12.0),
+		_main_island(Vector2(-58, -5), Vector2(47, 53), 0.40, 1.30, -ROAD_LANDING_X),
+		_main_island(Vector2(58, 5), Vector2(47, 53), 2.88, 1.35, ROAD_LANDING_X),
 	]
 
 
@@ -45,13 +45,13 @@ func _add_landmarks() -> void:
 	rng.seed = 41841
 	for index in _islands.size():
 		_add_path(_islands[index], -ROAD_LANDING_X if index == 0 else ROAD_LANDING_X, rng)
-	for x in range(-11, 12):
+	for x in range(-int(BRIDGE_HALF_SPAN), int(BRIDGE_HALF_SPAN) + 1):
 		var color := Color("#baaa8a").lightened(rng.randf_range(-0.06, 0.06))
 		var at := Vector3(x, DECK_HEIGHT - 0.24, 1.0)
 		_props.add_shape("box", at, Vector3(1.02, 0.48, 4.55), color)
 		for side in [-1, 1]:
 			var edge := Vector3(x, DECK_HEIGHT + 0.12, 1.0 + side * 2.16)
 			_props.add_shape("box", edge, Vector3(1.01, 0.22, 0.27), color.darkened(0.12))
-	for x in [-8, -4, 0, 4, 8]:
+	for x in range(-16, 17, 4):
 		for z in [-0.53, 2.53]:
 			_props.add_shape("box", Vector3(x, -0.28, z), Vector3(0.88, 1.75, 0.85), Color("#827e6e"))

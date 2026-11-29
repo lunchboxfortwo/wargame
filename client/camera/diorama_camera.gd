@@ -9,10 +9,11 @@ signal selection_mode_changed
 const TAP_SLOP := 11.0
 const HOLD_MS := 360
 
-const BOUNDS := Rect2(-53.0, -31.0, 106.0, 62.0)
+const Grid := preload("res://sim/grid.gd")
+const BOUNDS := Rect2(Vector2(Grid.BOUNDS.position) - Vector2(0.5, 0.5), Vector2(Grid.BOUNDS.size))
 const MIN_SPAN := 17.0
-const MAX_SPAN := 101.0
-const OVERVIEW_SPAN := 79.0
+const MAX_SPAN := float(Grid.BOUNDS.size.x) * 1.10
+const OVERVIEW_SPAN := float(Grid.BOUNDS.size.y)
 const OVERVIEW_YAW := -PI / 2.0
 const PITCH := deg_to_rad(53.0)
 const INERTIA_FALLOFF := 5.5
@@ -42,10 +43,10 @@ var placement_mode := false
 var select_once := false
 var _pressed_at := 0
 
-static func zoom_span(span: float, old_distance: float, new_distance: float) -> float:
+static func zoom_span(span: float, old_distance: float, new_distance: float, max_span := MAX_SPAN) -> float:
 	if old_distance <= 1.0 or new_distance <= 1.0:
-		return clampf(span, MIN_SPAN, MAX_SPAN)
-	return clampf(span * old_distance / new_distance, MIN_SPAN, MAX_SPAN)
+		return clampf(span, MIN_SPAN, max_span)
+	return clampf(span * old_distance / new_distance, MIN_SPAN, max_span)
 
 static func clamp_focus(focus: Vector2, span: float, aspect: float, yaw: float) -> Vector2:
 	var half_width := span * aspect * 0.5
@@ -55,10 +56,12 @@ static func clamp_focus(focus: Vector2, span: float, aspect: float, yaw: float) 
 		absf(sin(yaw)) * half_width + absf(cos(yaw)) * half_depth
 	)
 	# Keep part of the view over the map while letting a portrait view reach every edge.
-	var padding := (footprint * 0.42).min(BOUNDS.size * 0.22)
+	var corner_margin := minf(half_width, half_depth) * 0.70
+	var padding := (footprint * 0.42).min(BOUNDS.size * 0.22).min(Vector2.ONE * corner_margin)
 	return focus.clamp(BOUNDS.position + padding, BOUNDS.end - padding)
 
 func _ready() -> void:
+	far = 480.0
 	_span = _overview_span()
 	_target_span = _span
 	_apply_pose()
@@ -76,7 +79,7 @@ func frame_match(home: Vector2, enemy: Vector2) -> void:
 
 func frame(point: Vector2, span: float, instant := false) -> void:
 	_target_yaw = _home_yaw
-	_target_span = clampf(span, MIN_SPAN, MAX_SPAN)
+	_target_span = clampf(span, MIN_SPAN, _max_span())
 	focus_at(point)
 	if instant:
 		_focused = _target
@@ -98,7 +101,17 @@ func set_select_once(armed: bool) -> void:
 
 func _overview_span() -> float:
 	var aspect := get_viewport().get_visible_rect().size.aspect()
-	return lerpf(OVERVIEW_SPAN, 65.0, smoothstep(16.0 / 9.0, 20.0 / 9.0, aspect))
+	return overview_span(aspect, _home_yaw)
+
+
+func _max_span() -> float:
+	return maxf(MAX_SPAN, _overview_span())
+
+
+static func overview_span(aspect: float, yaw: float) -> float:
+	var across := absf(cos(yaw)) * BOUNDS.size.x + absf(sin(yaw)) * BOUNDS.size.y
+	var depth := absf(sin(yaw)) * BOUNDS.size.x + absf(cos(yaw)) * BOUNDS.size.y
+	return maxf(across / aspect, depth * sin(PITCH)) * 1.04
 
 
 func show_overview() -> void:
@@ -126,7 +139,7 @@ func _apply_pose() -> void:
 	size = _span
 	var focus := Vector3(_focused.x, 1.8, _focused.y)
 	var offset := Vector3(sin(_yaw) * cos(PITCH), sin(PITCH), cos(_yaw) * cos(PITCH))
-	position = focus + offset * 104.0
+	position = focus + offset * maxf(140.0, _span * 0.45)
 	look_at(focus)
 
 func _input(event: InputEvent) -> void:
@@ -195,7 +208,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
 				if event.pressed and not _capture:
 					var factor := 1.14 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.14
-					_target_span = zoom_span(_target_span, 100.0, 100.0 * factor)
+					_target_span = zoom_span(_target_span, 100.0, 100.0 * factor, _max_span())
 
 
 func _begin(point: Vector2) -> void:
@@ -277,7 +290,7 @@ func _pinch(previous: PackedVector2Array, current_pair: PackedVector2Array) -> v
 	var new_axis := current_pair[1] - current_pair[0]
 	var old_span := _target_span
 	var old_yaw := _target_yaw
-	_target_span = zoom_span(old_span, old_axis.length(), new_axis.length())
+	_target_span = zoom_span(old_span, old_axis.length(), new_axis.length(), _max_span())
 	if twist_enabled and minf(old_axis.length(), new_axis.length()) > 28.0:
 		_target_yaw = wrapf(old_yaw + old_axis.angle_to(new_axis), -PI, PI)
 	var screen_center := get_viewport().get_visible_rect().size * 0.5

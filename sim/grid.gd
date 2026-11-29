@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Actor := preload("actor.gd")
-const BOUNDS := Rect2i(-64, -37, 129, 75)
+const BOUNDS := Rect2i(-100, -65, 201, 131)
 
 var revision := 0
 var terrain: Callable
@@ -24,22 +24,36 @@ func traversable(cell: Vector2i, naval := false, placement := false) -> bool:
 
 
 func add(actor: Actor) -> void:
-	for cell in footprint(actor.cell, int(actor.definition.get("radius", 0))):
+	var cells := footprint(actor.cell, int(actor.radius()))
+	for cell in cells:
 		occupied[cell] = actor
-	revision += 1
-	_grids.clear()
+	_refresh_cells(cells)
 
 
 func remove(actor: Actor) -> void:
-	for cell in footprint(actor.cell, int(actor.definition.get("radius", 0))):
+	var cells := footprint(actor.cell, int(actor.radius()))
+	for cell in cells:
 		occupied.erase(cell)
-	revision += 1
-	_grids.clear()
+	_refresh_cells(cells)
 
 
-func changed_gate() -> void:
+func changed_gate(actor: Actor = null) -> void:
+	if actor:
+		_refresh_cells(footprint(actor.cell, int(actor.radius())))
+	else:
+		revision += 1
+		_grids.clear()
+
+
+func _refresh_cells(cells: Array[Vector2i]) -> void:
 	revision += 1
-	_grids.clear()
+	for key: Vector2i in _grids:
+		var grid: AStarGrid2D = _grids[key]
+		var naval := key.y == 1
+		var surface := _water if naval else _land
+		for cell in cells:
+			if BOUNDS.has_point(cell):
+				grid.set_point_solid(cell, not surface[cell] or not _passable(cell, key.x, naval))
 
 
 static func footprint(cell: Vector2i, radius: int) -> Array[Vector2i]:
@@ -172,7 +186,7 @@ func _on_wall(faction: int, start: Vector2i, goal: Vector2i) -> PackedVector2Arr
 
 func _for_actor(actor: Actor) -> AStarGrid2D:
 	var naval := actor.is_naval()
-	var key := "%d/%s" % [actor.faction, naval]
+	var key := Vector2i(actor.faction, int(naval))
 	if _grids.has(key):
 		return _grids[key]
 	var grid := AStarGrid2D.new()
