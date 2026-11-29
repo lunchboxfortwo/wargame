@@ -87,8 +87,17 @@ static func button(parent: Node, caption: String, action: Callable, height: floa
 	control.text = caption
 	target(control, height, width)
 	if primary:
-		control.add_theme_stylebox_override("normal", gold_style())
-		control.add_theme_color_override("font_color", Color("#211b11"))
+		var gold := gold_style()
+		var hover := gold.duplicate() as StyleBoxTexture
+		hover.modulate_color = Color(1.05, 1.05, 1.05)
+		var held := gold.duplicate() as StyleBoxTexture
+		held.modulate_color = Color("#ead6b9")
+		control.add_theme_stylebox_override("normal", gold)
+		control.add_theme_stylebox_override("hover", hover)
+		control.add_theme_stylebox_override("pressed", held)
+		control.add_theme_stylebox_override("hover_pressed", held)
+		for state in ["font_color", "font_focus_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+			control.add_theme_color_override(state, Color("#211b11"))
 	if action.is_valid():
 		control.pressed.connect(Audio.play.bind("tap"))
 		control.pressed.connect(action)
@@ -130,7 +139,7 @@ static func error_caption(code: String) -> String:
 
 # Keep the action caption available to accessibility and automation.
 static func face(button_node: Button, caption: String) -> Label:
-	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
 		button_node.add_theme_color_override(state, Color.TRANSPARENT)
 	var text := label(button_node, caption, 20)
 	text.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

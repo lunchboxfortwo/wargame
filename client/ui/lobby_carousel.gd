@@ -1,5 +1,6 @@
 extends ScrollContainer
 
+var _emulated_press_inside := false
 var _finger := -1
 var _origin := Vector2.ZERO
 var _initial_scroll := 0
@@ -9,6 +10,18 @@ var _dragged := false
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		_finger = -1
+		_emulated_press_inside = false
+		return
+	if event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION:
+		if event is InputEventMouseButton:
+			if event.button_index != MOUSE_BUTTON_LEFT:
+				return
+			if event.pressed:
+				_emulated_press_inside = get_global_rect().has_point(event.position)
+		if _emulated_press_inside:
+			get_viewport().set_input_as_handled()
+		if event is InputEventMouseButton and not event.pressed:
+			_emulated_press_inside = false
 		return
 	if event is InputEventScreenTouch:
 		if event.pressed:
