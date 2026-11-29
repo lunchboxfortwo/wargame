@@ -20,6 +20,7 @@ func _initialize() -> void:
 		map._islands = map._make_islands()
 		var world := World.new(map.walkable, map.tower_ramp)
 		Setup.seed(world, id, ["teutons", "vikings"], 1)
+		_check_expansions(world, id)
 		var home := Setup.keep_position(id, 0)
 		var enemy := Setup.keep_position(id, 1)
 		_check(home.distance_to(enemy) >= 110.0, id + " Keeps are too close.")
@@ -41,6 +42,23 @@ func _initialize() -> void:
 	if failures == 0:
 		print("Full base construction and Keep routes passed on all maps.")
 	quit(1 if failures else 0)
+
+
+func _check_expansions(world: World, id: String) -> void:
+	var nodes := [{}, {}]
+	for actor: Actor in world.actors.values():
+		if actor.faction >= 0 or actor.supply != (1000 if actor.resource == "Wood" else 1800):
+			continue
+		if actor.resource not in ["Wood", "Gold", "Metal"] or absf(actor.position.x) > 45.0:
+			continue
+		var bank: Dictionary = nodes[0 if actor.position.x < 0 else 1]
+		bank[actor.resource] = bank.get(actor.resource, 0) + 1
+		for faction in 2:
+			var worker := _find(world, "peasant", faction)
+			var route := world.grid.path(worker, actor.position, actor.radius() + 1.0)
+			_check(not route.is_empty(), "%s has an unreachable expansion at %s." % [id, actor.position])
+	for bank in nodes:
+		_check(bank == {"Gold": 1, "Metal": 1, "Wood": 2}, id + " is missing expansion resources on one bank.")
 
 
 func _build_base(world: World, id: String, faction: int) -> void:

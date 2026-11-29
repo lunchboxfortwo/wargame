@@ -14,6 +14,7 @@ var rings: Array[PackedVector3Array] = []
 var height_scale: float
 var phase: float
 var _radii: Vector2
+var _shore_radius := 0.0
 
 func _init(origin: Vector2, radii: Vector2, shape_phase: float, elevation: float,
 		peninsula: Vector2 = Vector2.ZERO, road_direction := Vector2.ZERO) -> void:
@@ -34,6 +35,8 @@ func _init(origin: Vector2, radii: Vector2, shape_phase: float, elevation: float
 			var inset: float = SCALES[ring]
 			var terrace := 0.034 * cos(angle * 4.0 + phase + inset * 5.0) * sin(inset * PI)
 			var point := center + direction * radii * (inset * silhouette + terrace)
+			if ring == 1:
+				_shore_radius = maxf(_shore_radius, center.distance_to(point))
 			var y: float = HEIGHTS[ring] * height_scale
 			if ring > 1 and ring < 8:
 				y += sin(7.0 * angle + phase) * 0.17 * height_scale
@@ -69,6 +72,11 @@ func _triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3,
 		surface.set_color(color)
 		surface.set_normal(normal)
 		surface.add_vertex(vertex)
+
+func is_near_coast(point: Vector2, offshore_distance: float) -> bool:
+	var radius := _shore_radius + offshore_distance
+	return point.distance_squared_to(center) <= radius * radius
+
 
 func shore_distance_squared(point: Vector2) -> float:
 	var waterline := rings[1]

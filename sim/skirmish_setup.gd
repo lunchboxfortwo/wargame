@@ -65,9 +65,8 @@ static func _add_expansions(world: World, map_id: String) -> void:
 			["oak_tree", Vector2(bank + 3, 18), "Wood", 1000],
 		]:
 			var at: Vector2 = entry[1] * side
-			if map_id == "frostfjord_crossing":
-				if entry[2] == "Wood":
-					at = Vector2(19, at.y * side - 14) * side
+			if map_id == "frostfjord_crossing" and entry[2] == "Wood":
+				at = Vector2(28, at.y * side - 14) * side
 			if world.grid.traversable(Vector2i(at), false, true):
 				world.add_source(entry[0], at, entry[2], entry[3])
 

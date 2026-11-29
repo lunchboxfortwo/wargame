@@ -10,7 +10,7 @@ const MAP_SCALE := Vector2(1.7, 1.65)
 const WATER_SIZE := 720.0
 const BATHYMETRY_RESOLUTION := 512
 const MAX_GRADE := 0.95
-const ROAD_LANDING_X := 21.0
+const ROAD_LANDINGS := Vector2(-6.0, 9.0)
 const ROAD_INLAND_FRACTION := 0.20
 const SLOPE_SAMPLES := [
 	Vector2(0.55, 0), Vector2(-0.55, 0), Vector2(0, 0.55), Vector2(0, -0.55),
@@ -46,12 +46,21 @@ func _ready() -> void:
 
 
 func ground_height(point: Vector2) -> float:
-	var height := -INF
-	for island in _islands:
-		height = maxf(height, island.ground_height(point))
+	var height := _island_height(point)
 	if height < 0.15 and absf(point.x) <= 30.0 and absf(point.y - _ford_z(point.x)) <= 1.65:
 		return 0.16
 	return height
+
+
+func _island_height(point: Vector2) -> float:
+	var height := -INF
+	for island in _islands:
+		height = maxf(height, island.ground_height(point))
+	return height
+
+
+func _road_landing_x(index: int) -> float:
+	return ROAD_LANDINGS[index]
 
 
 func walkable(cell: Vector2i, naval: bool, placement: bool) -> bool:
@@ -69,7 +78,7 @@ func walkable(cell: Vector2i, naval: bool, placement: bool) -> bool:
 func tower_ramp(cell: Vector2i) -> bool:
 	for index in 2:
 		var island := _islands[index]
-		var x := -ROAD_LANDING_X if index == 0 else ROAD_LANDING_X
+		var x := _road_landing_x(index)
 		var landing := Vector2(x, _ford_z(x))
 		var approach := island.center.lerp(landing, ROAD_INLAND_FRACTION)
 		var nearest := Geometry2D.get_closest_point_to_segment(Vector2(cell), landing, approach)
@@ -88,7 +97,7 @@ func _too_steep(point: Vector2, height: float) -> bool:
 
 func _near_shore(point: Vector2) -> bool:
 	for island in _islands:
-		if point.distance_squared_to(island.center) < 3600.0 and island.shore_distance_squared(point) < 16.0:
+		if island.is_near_coast(point, 4.0) and island.shore_distance_squared(point) < 16.0:
 			return true
 	return false
 
@@ -159,8 +168,8 @@ func _add_lighting() -> void:
 
 func _make_islands() -> Array[Island]:
 	return [
-		_main_island(Vector2(-57, -8), Vector2(43, 40), 0.12, 1.0, -ROAD_LANDING_X),
-		_main_island(Vector2(57, 9), Vector2(43, 39), 2.9, 1.18, ROAD_LANDING_X),
+		_main_island(Vector2(-57, -8), Vector2(43, 40), 0.12, 1.0, _road_landing_x(0)),
+		_main_island(Vector2(57, 9), Vector2(43, 39), 2.9, 1.18, _road_landing_x(1)),
 		Island.new(Vector2(-7, -48), Vector2(9, 6), 2.0, 0.32),
 		Island.new(Vector2(19, 50), Vector2(10, 7), 5.2, 0.39),
 		Island.new(Vector2(-92, 39), Vector2(8, 6), 3.2, 0.33),
@@ -214,7 +223,7 @@ func _make_bathymetry() -> ImageTexture:
 			var point := Vector2(((float(x) + 0.5) / RESOLUTION - 0.5) * WATER_SIZE, z)
 			var nearest := 256.0
 			for island in _islands:
-				if point.distance_squared_to(island.center) < 4800.0:
+				if island.is_near_coast(point, 16.0):
 					nearest = minf(nearest, island.shore_distance_squared(point))
 			var shore := sqrt(nearest)
 			var ford_center := _ford_z(point.x)
@@ -228,7 +237,7 @@ func _add_landmarks() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 21417
 	for index in 2:
-		_add_path(_islands[index], -ROAD_LANDING_X if index == 0 else ROAD_LANDING_X, rng)
+		_add_path(_islands[index], _road_landing_x(index), rng)
 
 
 func _add_path(island: Island, crossing_x: float, rng: RandomNumberGenerator) -> void:

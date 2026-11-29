@@ -59,7 +59,7 @@ func _check_frostfjord(world: World) -> void:
 	for side in [-1, 1]:
 		var supplies := {"Wood": 0, "Gold": 0, "Metal": 0}
 		for actor: Actor in world.actors.values():
-			if side * actor.position.x > 20 and actor.resource in supplies:
+			if side * actor.position.x > 34 and actor.resource in supplies:
 				supplies[actor.resource] += actor.supply
 		_check(supplies.Wood <= 350 and supplies.Gold >= 3500 and supplies.Metal >= 3500,
 			"Frostfjord home economy did not favor ore over scarce wood.")

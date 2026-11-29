@@ -102,6 +102,8 @@ func _run() -> void:
 	if not await _until(func(): return _in_sync() and _guest.next_sequence == 3 and _guest.entities[enemy].x >= 104,
 			"The reconnected client could issue orders."):
 		return
+	if not await _check_edge_orders(scout):
+		return
 	if not await _leave_match():
 		return
 	_guest.leave()
@@ -114,6 +116,29 @@ func _run() -> void:
 		return
 	print("Online checks passed (lobby creation, live touch and mouse placement, synchronized commands, reconnect and match exit).")
 	quit()
+
+
+func _check_edge_orders(scout: String) -> bool:
+	var match_view = _launcher.online_match
+	var outside: Vector2 = match_view._world_point(_host.bounds + Vector2(3, 3))
+	match_view.camera.frame(outside, 36.0, true)
+	var screen: Vector2 = match_view.camera.unproject_position(Vector3(outside.x, 0.15, outside.y))
+	var picked: Vector2 = match_view._server_point(_launcher.arena.pick_ground(screen))
+	if not _check(picked.x >= _host.bounds.x and picked.y >= _host.bounds.y, "Edge tap landed past both map limits."):
+		return false
+	match_view._select([int(scout)])
+	var sequence := _host.next_sequence
+	match_view._tap(screen)
+	if not await _until(func(): return _host.next_sequence == sequence + 1, "Server accepted the edge-tapped Move order."):
+		return false
+	match_view.placement_kind = "house"
+	match_view._preview_end = Vector2i(outside)
+	match_view._update_plan()
+	var tile: Dictionary = match_view.plan.tiles[0]
+	var cell: Vector2 = match_view._server_point(Vector2(tile.cell))
+	var valid_preview: bool = cell == _host.bounds - Vector2.ONE and not tile.valid and tile.reason == "Unsuitable ground"
+	match_view.back()
+	return _check(valid_preview, "Edge build preview used the last legal cell and rejected its out-of-bounds footprint.")
 
 
 func _create_host(base: String) -> bool:
