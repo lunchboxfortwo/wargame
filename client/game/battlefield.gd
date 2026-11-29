@@ -51,6 +51,7 @@ func _open_battlefield() -> void:
 	camera.drag_started.connect(_start_drag)
 	camera.drag_updated.connect(_update_drag)
 	camera.drag_finished.connect(_finish_drag)
+	Audio.play_music("battle")
 
 
 func screen_center(id: int, over := false) -> Vector2:

@@ -49,6 +49,7 @@ func _run() -> void:
 		and _game.camera.position.is_equal_approx(camera_position),
 		"Box drag moved the camera, selected no units, or left the marquee visible.")
 	_camera_gestures()
+	await _build_gestures()
 
 	_game.select_idle()
 	_check(_game.primary_actor().kind == "peasant", "Idle Worker did not select a Peasant.")
@@ -97,7 +98,7 @@ func _run() -> void:
 		_target_orders()
 		_map.free()
 	if _failures == 0:
-		print("Match checks passed (pan, hold/one-shot marquee, pinch, twist, worker dispatch, walls, crossing, training HUD).")
+		print("Match checks passed (touch scrolling, camera gestures, selection, placement, worker dispatch and orders).")
 	quit(1 if _failures else 0)
 
 
@@ -119,11 +120,12 @@ func _touch(at: Vector2, pressed: bool, index := 0) -> void:
 	root.push_input(event, true)
 
 
-func _motion(from: Vector2, to: Vector2, index := 0) -> void:
+func _motion(from: Vector2, to: Vector2, index := 0, velocity := Vector2.ZERO) -> void:
 	var event := InputEventScreenDrag.new()
 	event.index = index
 	event.position = to
 	event.relative = to - from
+	event.velocity = velocity
 	root.push_input(event, true)
 
 
@@ -170,6 +172,48 @@ func _mouse_button(at: Vector2, button: MouseButton, down: bool) -> void:
 	event.button_index = button
 	event.pressed = down
 	root.push_input(event, true)
+
+
+func _build_gestures() -> void:
+	var camera = _game.camera
+	_game._select([])
+	_game.open_menu("build")
+	var hud = _game.hud
+	hud._set_tab("Military")
+	await process_frame
+	await process_frame
+	var scroller := hud._body.find_child("BuildingCards", true, false) as ScrollContainer
+	var range_card := scroller.find_child("shooting_range", true, false) as Button
+	var start := range_card.get_global_rect().get_center()
+	var camera_center: Vector2 = camera._target
+	var camera_span: float = camera._target_span
+	_touch(start, true)
+	_check(camera._touches.is_empty(), "A touch beginning on a building tile was captured by the camera.")
+	_motion(start, start - Vector2(46, 0))
+	_motion(start - Vector2(46, 0), start - Vector2(90, 0), 0, Vector2(-600, 0))
+	_check(scroller.scroll_horizontal > 0, "Touch dragging across a building card did not scroll.")
+	_touch(start - Vector2(90, 0), false)
+	var before_coast := scroller.scroll_horizontal
+	await create_timer(0.1).timeout
+	_check(scroller.scroll_horizontal > before_coast, "The building strip did not coast after a quick swipe.")
+	_touch(start, true)
+	_motion(start, Vector2(4, start.y - 55))
+	_touch(Vector2(4, start.y - 55), false)
+	_check(camera._target.is_equal_approx(camera_center) and is_equal_approx(camera._target_span, camera_span)
+			and camera._touches.is_empty() and _game.placement_kind.is_empty(),
+		"A swipe off the tray moved the camera or activated a building.")
+	_touch(start, true)
+	_motion(start, start + Vector2(320, 0))
+	_touch(start + Vector2(320, 0), false)
+	_check(scroller.scroll_horizontal == 0 and _game.placement_kind.is_empty(), "Reverse swipe did not return to the first card.")
+	await process_frame
+	start = range_card.get_global_rect().get_center()
+	_touch(start, true)
+	_touch(start, false)
+	_check(_game.placement_kind == "shooting_range" and hud._detail.text.contains("65 Wood"),
+		"A short tap did not open Shooting Range placement with its cost.")
+	_game.back()
+	_game.back()
 
 
 func _mouse_motion(from: Vector2, to: Vector2) -> void:
