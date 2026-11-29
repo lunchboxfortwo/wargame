@@ -99,7 +99,7 @@ All times on the wire are integer ticks. A client starts its command sequence at
 {"type":"C2S_COMMAND","sequence":3,"tick":7,"command":{"kind":"Attack","unitIds":["3"],"targetId":"6"}}
 ```
 
-IDs are strings from the latest synced entity state. `unitIds` must contain 1 to 16 distinct IDs. Coordinates are finite numbers in the inclusive rectangle from `(0, 0)` through `(match.width, match.height)`. Build coordinates must be integers. Building is `"house" | "farm"`. A command that passes wire validation receives:
+IDs are strings from the latest synced entity state. `unitIds` must contain 1 to 16 distinct IDs. Coordinates are finite numbers in the inclusive rectangle from `(0, 0)` through `(match.width, match.height)`. Build coordinates must be integers. `building` is a key in the seat's tier of [the building catalog](buildings.json). Walls may include `"start":{"x":integer,"z":integer}` to build a connected line ending at `x,z`, with at most 48 pieces. A wall line succeeds or fails as a whole. `{"kind":"Upgrade"}` spends the current Castle Tier upgrade cost and schedules the upgrade. A command that passes wire validation receives:
 
 ```json
 {"type":"S2C_COMMAND_ACK","sequence":1,"tick":5}
@@ -113,31 +113,36 @@ An ACK confirms admission. On the target tick the server checks ownership, place
   tick: integer,
   commands: CommandOutcome[],
   upserts: Entity[],
+  seats: { [playerId: string]: MatchSeat },
   removed: string[]
 }
 CommandOutcome = QueuedCommand plus {
-  result: "ok" | "invalid_builder" | "invalid_placement" | "build_limit" | "invalid_units" | "invalid_target"
+  result: "ok" | "invalid_builder" | "invalid_placement" | "build_limit" | "build_locked"
+      | "insufficient_resources" | "upgrade_unavailable" | "invalid_units" | "invalid_target"
 }
-QueuedCommand = { playerId: string, sequence: integer, tick: integer, command: Move | Build | Attack }
+QueuedCommand = { playerId: string, sequence: integer, tick: integer, command: Move | Build | Attack | Upgrade }
 Move = { kind: "Move", unitIds: string[], x: number, z: number }
-Build = { kind: "Build", builderId: string, building: "house" | "farm", x: integer, z: integer }
+Build = { kind: "Build", builderId: string, building: string, x: integer, z: integer, start?: { x: integer, z: integer } }
 Attack = { kind: "Attack", unitIds: string[], targetId: string }
+Upgrade = { kind: "Upgrade" }
+MatchSeat = { civ: LaunchCiv, stock: { Food: integer, Wood: integer, Metal: integer, Gold: integer }, tier: integer, upgradeEnd: integer }
 Entity = {
   id: string,
   ownerId: string,
-  kind: "keep" | "villager" | "scout" | "house" | "farm",
+  kind: string,                   // keep, villager, scout, or a building catalog key
   x: number,
   z: number,
   hp: integer,
   maxHp: integer,
-  order: null | { kind: "Move", x: number, z: number } | { kind: "Attack", targetId: string },
+  facing?: [integer, integer],   // wall piece orientation along the world axes
+  order: null | { kind: "Move" | "BuildSite", x: number, z: number } | { kind: "Attack", targetId: string },
   nextAttackTick: integer
 }
 ```
 
 Apply each delta to an entity dictionary by replacing complete records in `upserts` and deleting IDs in `removed`. Use `commands` to report outcomes and correlate predictions. Use the entity records as authoritative battlefield state. Both clients receive the same delta. The network state is independent of client simulation.
 
-This server ships a small authoritative simulation for the lobby and network playtest. Each seat spawns with a keep, villager, and scout. Move uses straight-line movement. Build uses an owned villager and places a house or farm within 25 units of an owned keep and at least 1 unit from other entities. Attack checks team and ownership, approaches the target, applies damage, and removes destroyed entities. Bots send scouts toward the nearest enemy. Online terrain navigation, the economy, and civilization-specific gameplay depend on integration with the shared gameplay simulation. The map IDs and resolved civilizations are ready for that integration.
+This server ships a small authoritative simulation for the lobby and network playtest. Each seat spawns with a keep, villager, and scout. Move uses straight-line movement. Build checks the owned villager, available stockpile, Castle Tier, building limits, and distance from the owned Keep and nearby entities. The client checks terrain and picks an idle or available villager. The server sends the villager to each confirmed site in order. Attack checks team and ownership, approaches the target, applies damage, and removes destroyed entities. Bots send scouts toward the nearest enemy. The online simulation has a fixed construction stockpile. Gathering and training are part of offline skirmishes.
 
 ## Full snapshot and reconnect
 
@@ -157,6 +162,7 @@ A successful join and a match start each send the recipient:
     tick: integer,
     width: integer,
     height: integer,
+    seats: { [playerId: string]: MatchSeat },
     entities: Entity[],
     pendingCommands: QueuedCommand[]
   }

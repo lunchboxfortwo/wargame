@@ -13,6 +13,8 @@ var _groups := {}
 var _summaries := {}
 var _settings: Dictionary
 var _map_choices: GridContainer
+var _panel_width := 0
+var _scroll: ScrollContainer
 
 
 func _ready() -> void:
@@ -25,21 +27,21 @@ func _ready() -> void:
 
 func show_setup(settings: Dictionary) -> void:
 	_settings = settings
-	_open_panel(768)
+	_open_panel(680)
 	_setup_header()
-	var opposing := _row(_body, 22)
+	var opposing := _column(_body, 14)
 	for seat in ["player", "opponent"]:
 		var column := _column(opposing, 8)
 		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_label(column, "PLAYER CIVILIZATION" if seat == "player" else "AI CIVILIZATION", 14, Hud.AMBER)
 		var cards := GridContainer.new()
-		cards.columns = 2
+		cards.columns = 4
 		cards.add_theme_constant_override("h_separation", 7)
 		cards.add_theme_constant_override("v_separation", 7)
 		column.add_child(cards)
 		for id: String in Civs.IDS:
 			var civ: Dictionary = Civs.config(id)
-			_choice(cards, civ.name, seat, id)
+			_choice(cards, "Ottomans" if id == "ottomans" else civ.name, seat, id)
 		_summaries[seat] = _label(column, "", 14, Hud.MUTED)
 	_separator()
 	var maps := _column(_body, 7)
@@ -51,14 +53,14 @@ func show_setup(settings: Dictionary) -> void:
 	for id: String in Maps.NAMES:
 		_choice(_map_choices, Maps.NAMES[id], "map", id)
 	_separator()
-	var actions := _row(_body, 22)
+	var actions := _column(_body, 9)
 	var levels := _column(actions, 7)
 	_label(levels, "DIFFICULTY", 14, Hud.AMBER)
 	var difficulty := _row(levels, 7)
 	for index in 3:
 		_choice(difficulty, ["Easy", "Normal", "Hard"][index], "difficulty", index)
 	var launch := _button(actions, "Start Match", launcher.start_match, true)
-	launch.custom_minimum_size.y = 60
+	launch.set_meta("height", 60.0)
 	launch.size_flags_vertical = Control.SIZE_SHRINK_END
 	_update_choices()
 	_position_panel()
@@ -74,13 +76,12 @@ func _setup_header() -> void:
 	crest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header.add_child(crest)
-	var heading := _label(header, "Skirmish Setup", 42, Hud.INK, Hud.TITLE_FONT)
+	var heading := _label(header, "Skirmish Setup", 39, Hud.INK, Hud.TITLE_FONT)
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var audio := _button(header, "Audio On", Callable())
-	audio.size_flags_horizontal = Control.SIZE_SHRINK_END
+	var navigation := _row(_body, 7)
+	var audio := _button(navigation, "Audio On", Callable())
 	Audio.toggle_button(audio)
-	var online := _button(header, "Online Lobbies", launcher.show_online)
-	online.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_button(navigation, "Online Lobbies", launcher.show_online)
 
 
 func show_result(result: int) -> void:
@@ -113,7 +114,7 @@ func _open_panel(width: int) -> void:
 	_map_choices = null
 	_shade.show()
 	_panel = PanelContainer.new()
-	_panel.custom_minimum_size.x = width
+	_panel_width = width
 	var style := _style(Hud.PANEL, Hud.GOLD, 10)
 	style.content_margin_left = 26
 	style.content_margin_right = 26
@@ -124,7 +125,12 @@ func _open_panel(width: int) -> void:
 	style.shadow_offset = Vector2(0, 6)
 	_panel.add_theme_stylebox_override("panel", style)
 	_shade.add_child(_panel)
-	_body = _column(_panel, 14)
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.follow_focus = true
+	_panel.add_child(_scroll)
+	_body = _column(_scroll, 14)
+	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 
 func _position_panel() -> void:
@@ -132,10 +138,12 @@ func _position_panel() -> void:
 		return
 	var safe := Hud.safe_area(get_viewport(), get_window())
 	if _map_choices:
-		_map_choices.columns = 3 if safe.size.x >= 768 else 2
-		for button: Button in _groups.map:
-			button.custom_minimum_size.y = Hud.touch_height(get_viewport(), get_window())
-	_panel.reset_size()
+		_map_choices.columns = 2
+	for button: Button in _body.find_children("*", "Button", true, false):
+		button.custom_minimum_size.y = maxf(button.get_meta("height", 56.0), Hud.touch_height(get_viewport(), get_window()))
+	var width := minf(_panel_width, safe.size.x - 28)
+	var height := minf(_body.get_combined_minimum_size().y + 42, safe.size.y - 28)
+	_panel.size = Vector2(width, height)
 	_panel.position = (safe.get_center() - _panel.size * 0.5).round()
 
 
@@ -186,6 +194,7 @@ func _update_choices() -> void:
 func _button(parent: Container, caption: String, action: Callable, primary := false) -> Button:
 	var button := Button.new()
 	button.text = caption
+	button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	button.custom_minimum_size.y = 56
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -221,6 +230,7 @@ func _style(color: Color, border: Color, radius: int) -> StyleBoxFlat:
 func _label(parent: Container, caption: String, size: int, color: Color, font := Hud.UI_FONT) -> Label:
 	var label := Label.new()
 	label.text = caption
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	label.add_theme_font_override("font", font)
 	label.add_theme_font_size_override("font_size", size)
 	label.add_theme_color_override("font_color", color)

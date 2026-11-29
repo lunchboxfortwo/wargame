@@ -37,8 +37,8 @@ var _server: LineEdit
 var _code: LineEdit
 var _room_list: VBoxContainer
 var _roster: VBoxContainer
-var _ready_options: HBoxContainer
-var _actions: HBoxContainer
+var _ready_options: VBoxContainer
+var _actions: HFlowContainer
 var _roster_signature: Array = []
 
 
@@ -57,11 +57,11 @@ func show_browser() -> void:
 	_busy = false
 	var prefs := Prefs.load_values()
 	_open("Online Lobbies", "Offline Skirmish", _go_offline)
-	var split := UI.row(_body, 20)
+	var split := UI.column(_body, 14)
 	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var directory := UI.column(split)
 	directory.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var identity := UI.row(directory)
+	var identity := UI.column(directory, 8)
 	_nickname = _field(identity, "Nickname", prefs.nickname, 24)
 	_server = _field(identity, "Lobby server URL", prefs.server)
 	_nickname.focus_exited.connect(_save_identity)
@@ -72,14 +72,9 @@ func show_browser() -> void:
 	var room_heading := UI.label(list_header, "Open Rooms", 24, Hud.INK, true)
 	room_heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	UI.button(list_header, "Refresh", _connect_server, _height, 100.0)
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	directory.add_child(scroll)
-	_room_list = UI.column(scroll, 6)
+	_room_list = UI.column(directory, 6)
 	_room_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var card := UI.panel(split, 14, 14)
-	card.custom_minimum_size.x = 278
 	var shortcuts := UI.column(card, 12)
 	UI.label(shortcuts, "Join by Code", 23, Hud.INK, true)
 	var join := UI.row(shortcuts, 6)
@@ -105,7 +100,7 @@ func _show_create() -> void:
 	_connect_server()
 	_page = "create"
 	_open("Create Lobby", "Back to Lobbies", show_browser)
-	var fields := UI.row(_body)
+	var fields := UI.column(_body)
 	var map := _field_options(fields, "Map", Maps.NAMES.values())
 	var speed := _field_options(fields, "Speed", ["Normal", "Fast"])
 	var bots := _field_options(fields, "Bots", ["0", "1", "2", "3"])
@@ -276,24 +271,21 @@ func _show_ready() -> void:
 	_busy = false
 	_page = "ready"
 	_open("Room " + session.room.code, "Leave Room", _leave_room)
-	var split := UI.row(_body, 20)
+	var split := UI.column(_body, 14)
 	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var roster_card := UI.panel(split, 12, 8)
 	roster_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var roster_column := UI.column(roster_card, 6)
 	UI.label(roster_column, "Players", 23, Hud.INK, true)
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	roster_column.add_child(scroll)
-	_roster = UI.column(scroll, 6)
+	_roster = UI.column(roster_column, 6)
 	_roster.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var settings := UI.panel(split, 14, 12)
-	settings.custom_minimum_size.x = 390
 	var own := UI.column(settings)
 	UI.label(own, "Your Faction", 23, Hud.INK, true)
-	_ready_options = UI.row(own, 7)
-	_actions = UI.row(own, 7)
+	_ready_options = UI.column(own, 7)
+	_actions = HFlowContainer.new()
+	_actions.add_theme_constant_override("h_separation", 7)
+	own.add_child(_actions)
 	UI.label(own, session.room.mapName + "  ·  " + String(session.room.gameSpeed).capitalize(), 16, Hud.MUTED)
 	_roster_signature = []
 	_fill_ready()
@@ -333,7 +325,7 @@ func _fill_ready() -> void:
 		var readiness := "Ready" if seat.ready else "Not ready"
 		var connection := "AI" if seat.bot else String(seat.connection).capitalize()
 		var state := UI.label(line, connection + " · " + readiness, 14, Hud.AMBER if seat.ready else Hud.MUTED)
-		state.custom_minimum_size.x = 150
+		state.custom_minimum_size.x = 122
 		state.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		if host and seat.bot:
 			var remove := UI.button(line, "Remove", session.remove_bot.bind(seat.id), _height, 79.0)
@@ -439,8 +431,10 @@ func _open(title: String, back_caption: String, back: Callable) -> void:
 	UI.label(identity, title, 42, Hud.INK, true)
 	_status = UI.label(identity, "", 16, Hud.AMBER)
 	_status.custom_minimum_size.y = 24
-	Audio.toggle_button(UI.button(header, "Audio On", Callable(), _height, 104.0))
-	_back = UI.button(header, back_caption, back, _height, 145.0)
+	var navigation := UI.row(_body, 7)
+	Audio.toggle_button(UI.button(navigation, "Audio On", Callable(), _height, 104.0))
+	_back = UI.button(navigation, back_caption, back, _height, 145.0)
+	_back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var rule := ColorRect.new()
 	rule.color = Color("#d4af3770")
 	rule.custom_minimum_size.y = 1
@@ -461,7 +455,7 @@ func _layout() -> void:
 		_height = height
 		_shade.theme = UI.theme_for(height)
 		UI.resize_targets(_shade, height)
-	var size := safe.size.min(Vector2(1000, 570 if _page != "create" else 340))
+	var size := safe.size.min(Vector2(680, 920 if _page != "create" else 600))
 	_panel.size = size
 	_panel.position = (safe.get_center() - size / 2).round()
 

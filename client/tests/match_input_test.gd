@@ -19,6 +19,7 @@ func _run() -> void:
 	await process_frame
 	_game.set_process(false)
 	_game.camera.set_process(false)
+	_game.camera.frame(Vector2(-31, -2), 31.0, true)
 	_check(_map.models.entries.size() == 53, "The model manifest did not load the full roster.")
 	for key in _map.models.entries:
 		var model = _map.models.make(key)
@@ -38,8 +39,10 @@ func _run() -> void:
 	var camera_position: Vector3 = _game.camera.position
 	var start := target - Vector2(28, 46)
 	var end := target + Vector2(82, 38)
+	_game.toggle_select()
 	_touch(start, true)
 	_motion(start, end)
+	_check(not _game.camera.select_once, "One-shot Select did not reset.")
 	_check(_game.overlay.marquee.has_area(), "Box select did not show the drag marquee.")
 	_touch(end, false)
 	_check(not _game.overlay.marquee.has_area() and not _game.selected.is_empty()
@@ -49,17 +52,27 @@ func _run() -> void:
 
 	_game.select_idle()
 	_check(_game.primary_actor().kind == "peasant", "Idle Worker did not select a Peasant.")
-	_game.open_menu("walls")
+	_game._select([])
+	_game.open_menu("build")
 	_game.arm_placement("wooden_wall_segment")
 	start = _project(Vector2(-37, 4))
 	end = _project(Vector2(-35, 4))
 	var balance: int = _game.world.stock(0).Wood
+	var nearest = _game.world.find_builder(0, Vector2(-37, 4))
 	_touch(start, true)
 	_motion(start, end)
 	_check(_game.plan.get("valid", false) and _game.plan.cost.Wood == 9, "Touch drag did not price a valid line.")
 	_touch(end, false)
-	_check(_game.placement_kind == "" and _game.world.stock(0).Wood == balance - 9,
-		"Releasing a valid drag line did not build the wall.")
+	_check(_game.placement_kind != "" and _game.world.stock(0).Wood == balance,
+		"Releasing a valid drag line committed before confirmation.")
+	_game.toggle_chain()
+	_game.confirm_placement()
+	_check(_game.placement_kind != "" and _game.plan.is_empty() and _game.world.stock(0).Wood == balance - 9,
+		"Confirm did not build the wall and keep Chain active.")
+	_check(nearest.order == "build" and not nearest.build_sites.is_empty(), "Build did not dispatch the nearest worker.")
+	_game.back()
+	_check(_game.placement_kind.is_empty() and _game.plan.is_empty(), "Cancel did not clear the preview.")
+	_game.back()
 	_check(_game.world.wall_at(Vector2i(-36, 4)) != null, "Wall line did not occupy its central cell.")
 
 	var scout = _game.world.spawn("light_cavalry", 0, Vector2(-21, 0))
@@ -84,7 +97,7 @@ func _run() -> void:
 		_target_orders()
 		_map.free()
 	if _failures == 0:
-		print("Match checks passed (direct drag, pan, pinch, twist, proximity orders, walls, crossing, training HUD).")
+		print("Match checks passed (pan, hold/one-shot marquee, pinch, twist, worker dispatch, walls, crossing, training HUD).")
 	quit(1 if _failures else 0)
 
 
@@ -119,9 +132,10 @@ func _camera_gestures() -> void:
 	var focused: Vector2 = camera._target
 	var span: float = camera._target_span
 	var yaw: float = camera._target_yaw
-	var first := Vector2(470, 280)
-	var second := Vector2(650, 300)
+	var first := Vector2(320, 375)
+	var second := Vector2(520, 395)
 	_touch(first, true)
+	camera._pressed_at -= camera.HOLD_MS
 	_motion(first, first + Vector2(22, 32))
 	_check(_game.overlay.marquee.has_area(), "First finger did not begin selection.")
 	first += Vector2(22, 32)
@@ -133,22 +147,20 @@ func _camera_gestures() -> void:
 	_touch(second + Vector2(31, -12), false, 1)
 	_check(not camera._target.is_equal_approx(focused) and not is_equal_approx(camera._target_span, span)
 		and not is_equal_approx(camera._target_yaw, yaw), "Two-finger gesture did not pan, pinch and twist.")
-	_game.toggle_pan()
 	focused = camera._target
 	_touch(first, true)
 	_motion(first, first + Vector2(80, 0))
 	_touch(first + Vector2(80, 0), false)
-	_check(not camera._target.is_equal_approx(focused) and not _game.overlay.marquee.has_area(), "One-handed Pan did not pan.")
+	_check(not camera._target.is_equal_approx(focused) and not _game.overlay.marquee.has_area(), "Default one-finger drag did not pan.")
 	_mouse_button(first, MOUSE_BUTTON_LEFT, true)
 	_mouse_motion(first, first + Vector2(80, 50))
-	_check(_game.overlay.marquee.has_area(), "Left mouse drag did not select with Pan enabled.")
+	_check(_game.overlay.marquee.has_area(), "Left mouse drag did not select.")
 	_mouse_button(first + Vector2(80, 50), MOUSE_BUTTON_LEFT, false)
 	focused = camera._target
 	_mouse_button(first, MOUSE_BUTTON_RIGHT, true)
 	_mouse_motion(first, first + Vector2(90, 0))
 	_mouse_button(first + Vector2(90, 0), MOUSE_BUTTON_RIGHT, false)
 	_check(not camera._target.is_equal_approx(focused), "Right mouse drag did not pan.")
-	_game.toggle_pan()
 	camera.frame(Vector2(-31, -2), 31.0, true)
 
 
@@ -192,6 +204,7 @@ func _target_orders() -> void:
 	var at: Vector2 = _game.screen_center(scout.id)
 	var start := at - Vector2(17, 17)
 	var end := at + Vector2(17, 17)
+	_game.toggle_select()
 	_touch(start, true)
 	_motion(start, end)
 	_touch(end, false)

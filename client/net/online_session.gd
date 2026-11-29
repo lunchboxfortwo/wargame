@@ -11,6 +11,7 @@ const COLORS := ["#C62828", "#1565C0", "#2E7D32", "#F9A825"]
 var status := "idle"
 var room := {}
 var entities := {}
+var seats := {}
 var player_id := ""
 var player_token := ""
 var tick := -1
@@ -41,6 +42,7 @@ func join(base: String, room_key: String, nickname: String, token := "") -> void
 		return
 	room = {}
 	entities = {}
+	seats = {}
 	player_id = ""
 	player_token = token
 	tick = -1
@@ -210,6 +212,7 @@ func _receive(message: Dictionary) -> void:
 				return
 			tick = int(message.tick)
 			_last_delta_at = Time.get_ticks_msec()
+			seats = message.get("seats", seats)
 			for id: String in message.removed:
 				entities.erase(id)
 			for entity: Dictionary in message.upserts:
@@ -235,6 +238,7 @@ func _apply_snapshot(message: Dictionary) -> void:
 			replacement[entity.id] = entity
 	room = message.room
 	entities = replacement
+	seats = snapshot.get("seats", {}) if snapshot != null else {}
 	tick = int(snapshot.tick) if snapshot != null else -1
 	bounds = Vector2(snapshot.width, snapshot.height) if snapshot != null else Vector2.ZERO
 	pending_commands = snapshot.pendingCommands if snapshot != null else []

@@ -3,6 +3,7 @@ extends Node3D
 const Audio := preload("res://audio/sfx.gd")
 const Motion := preload("unit_motion.gd")
 const Actor := preload("res://sim/actor.gd")
+const Catalog := preload("res://data/roster.gd")
 const Vfx := preload("vfx/combat_vfx.gd")
 
 var game
@@ -10,6 +11,8 @@ var map
 var actors := {}
 var _projectiles := {}
 var _tiles: Array[MeshInstance3D] = []
+var _ghost: Node3D
+var _ghost_kind := ""
 var _vfx := Vfx.new()
 var _ring_mesh: ArrayMesh
 var _ring_materials: Array[StandardMaterial3D] = []
@@ -186,8 +189,38 @@ func show_plan(plan: Dictionary) -> void:
 		tile.visible = index < tiles.size()
 		if tile.visible:
 			var data: Dictionary = tiles[index]
-			tile.position = map.ground_position(Vector2(data.cell)) + Vector3.UP * 0.19
+			var kind: String = data.kind
+			var radius: int = game.world.definition(game._controlled_faction(), kind).get("radius", 0)
+			tile.scale = Vector3(1 + radius * 2, 1, 1 + radius * 2)
+			tile.position = map.ground_position(Vector2(data.cell), kind == "shipyard") + Vector3.UP * 0.19
 			tile.material_override = _preview_materials[int(data.valid)]
+
+
+	var kind: String = tiles[0].kind if tiles.size() == 1 and not Catalog.WALLS.has(tiles[0].kind) else ""
+	if kind != _ghost_kind:
+		if _ghost:
+			_ghost.queue_free()
+			_ghost = null
+		_ghost_kind = kind
+		if not kind.is_empty():
+			_ghost = map.make_actor_model(kind, game._controlled_faction())
+			if DisplayServer.get_name() != "headless":
+				for mesh: MeshInstance3D in _ghost.find_children("*", "MeshInstance3D", true, false):
+					mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					for surface in mesh.mesh.get_surface_count():
+						var source := mesh.get_active_material(surface) as BaseMaterial3D
+						if source:
+							var ghost := source.duplicate() as BaseMaterial3D
+							ghost.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+							ghost.albedo_color.a = 0.55
+							ghost.emission_enabled = true
+							ghost.emission = Color("#48c7cb")
+							ghost.emission_energy_multiplier = 0.25
+							mesh.set_surface_override_material(surface, ghost)
+			add_child(_ghost)
+	if _ghost:
+		_ghost.position = map.ground_position(Vector2(tiles[0].cell), kind == "shipyard")
+		_ghost.rotation.y = Vector2(tiles[0].get("facing", Vector2.DOWN)).angle_to(Vector2.DOWN)
 
 
 func pulse(point: Vector2, attack: bool) -> void:

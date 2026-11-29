@@ -1,8 +1,12 @@
 # Wargame
 
-Wargame is a standalone landscape RTS for Android. Open **Offline Skirmish** to play against an AI, or tap **Online Lobbies** to play with friends.
+Wargame is a standalone portrait RTS for Android. Open **Offline Skirmish** to play against an AI, or tap **Online Lobbies** to play with friends.
 
-Tap a unit to select it or drag one finger across a group. Tap the ground to move or tap an enemy to attack. In Offline Skirmish, select a peasant and tap a tree, ore deposit, or farm to gather. Use **Pan** to drag the map with one finger, pinch to zoom, and twist to rotate. On desktop, right-drag pans and the mouse wheel zooms. Use **Audio On / Audio Off** in the setup screen or HUD to change the saved sound setting.
+Tap a unit to select it or double-tap to select all visible friendly units of that type. Drag one finger to pan, or hold briefly before dragging to draw a selection box. The **Select** button primes the next drag for a box selection. Pinch to zoom and twist to rotate. On desktop, left-drag selects, right-drag pans, and the mouse wheel zooms.
+
+Tap the ground to move or tap an enemy to attack. In Offline Skirmish, select a Peasant and tap a tree, ore deposit, or farm to gather. Use **Keep**, **Idle**, and **Army** to pick your Keep, an idle worker, or your army. Type chips filter troops, and the squad chips split your starting army or recall squads assigned with **+**. Tap or drag the minimap to jump around the battlefield.
+
+Open **Build** from the bottom rail, choose a building, and tap or drag on the map to place its blueprint. **✓** confirms and sends an available worker, **✕** cancels, and **Chain** keeps the same blueprint armed for another placement.
 
 ## Install the Android playtest
 
@@ -23,9 +27,9 @@ The signed APK supports ARM64 phones and x86-64 Android devices.
    ```
 
 2. On each phone, open **Online Lobbies**, enter a nickname and the same lobby server URL, then tap **Refresh**. For LAN play, use the host's LAN address, such as `http://192.168.1.20:8080`. If hosting on squire with Tailscale, use squire's Tailscale address or MagicDNS name, such as `http://squire:8080`, from a device on the same tailnet. The default loopback URL only works if the server is local to the client.
-3. One player chooses **Create Lobby**, sets the map, speed, and bots, and creates the room. Friends tap **Join** in the room list or enter the four-letter room code. Everyone chooses a civilization, team, and available color, then taps **Ready**. The host taps **Start Match**. Select a villager to place a house or farm.
+3. One player chooses **Create Lobby**, sets the map, speed, and bots, and creates the room. Friends tap **Join** in the room list or enter the four-letter room code. Everyone chooses a civilization, team, and available color, then taps **Ready**. The host taps **Start Match**.
 
-Rooms are openly listed. The online playtest uses the server's smaller authoritative simulation with keeps, villagers, scouts, houses, and farms. It uses straight-line movement. Skirmish includes terrain pathfinding, gathering, the full roster, and Castle Tier upgrades.
+Rooms are openly listed. The online playtest uses an authoritative server with keeps, villagers, scouts, a fixed starting stockpile, and civilization construction. It uses straight-line movement. Offline Skirmish also includes terrain pathfinding, gathering, and training from the full roster.
 
 For an Internet host on Fly.io, create an app, put its name in `server/fly.toml`, and run `fly deploy --ha=false` from `server/`. Enter the app's HTTPS URL in Wargame. Keep a single instance running. Restarting the server clears its rooms and matches. [Lobby protocol](server/PROTOCOL.md)
 
@@ -42,8 +46,11 @@ The script verifies the pinned Godot editor and templates when it downloads them
 To reproduce the [online screenshots](docs/screenshots/), start a local lobby server and run Godot with a display and Vulkan driver. The capture script creates temporary live rooms and finishes with a rendered match.
 
 ```bash
-XDG_DATA_HOME="$(mktemp -d)" godot --path client --rendering-method mobile --resolution 1280x720 \
+XDG_DATA_HOME="$(mktemp -d)" godot --path client --rendering-method mobile --resolution 720x1280 \
   --script res://tests/capture_online.gd -- http://127.0.0.1:8080 "$PWD/docs/screenshots"
 ```
 
 The bundled typefaces are Playfair Display and DM Sans. Their licenses are in `client/assets/fonts/`.
+
+
+To rebuild the civilization HUD art, run `python3 tools/paint_hud_skins.py` with Pillow and `blender -b -t 4 --python tools/render_hud_icons.py`. To update the online building catalog after changing the roster, run `godot --headless --path client --script res://tests/export_online_buildings.gd -- --write "$PWD/server/buildings.json"`.

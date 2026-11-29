@@ -5,7 +5,7 @@ config/name="Wargame"
 config/icon="res://assets/wargame-icon.png"
 boot_splash/image="res://assets/wargame-splash.png"
 boot_splash/bg_color=Color(0.08235294, 0.08627451, 0.10588235, 1)
-boot_splash/stretch_mode=0
+boot_splash/stretch_mode=1
 run/main_scene="res://game/launcher.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 
@@ -14,11 +14,13 @@ config/features=PackedStringArray("4.7", "Mobile")
 WargameAudio="*res://audio/sfx.gd"
 
 [display]
-window/size/viewport_width=1280
-window/size/viewport_height=720
+window/size/viewport_width=720
+window/size/viewport_height=1280
+window/size/window_width_override=486
+window/size/window_height_override=864
 window/stretch/mode="canvas_items"
-window/stretch/aspect="expand"
-window/handheld/orientation=4
+window/stretch/aspect="keep"
+window/handheld/orientation=1
 
 [input_devices]
 pointing/emulate_mouse_from_touch=true

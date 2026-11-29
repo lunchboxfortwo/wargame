@@ -9,7 +9,7 @@ func _initialize() -> void:
 	check(CameraController.zoom_span(60.0, 20.0, 1000.0) == CameraController.MIN_SPAN, "near limit")
 	check(CameraController.zoom_span(60.0, 1000.0, 20.0) == CameraController.MAX_SPAN, "far limit")
 	check(CameraController.zoom_span(60.0, 100.0, 0.0) == 60.0, "coincident fingers")
-	for aspect in [16.0 / 9.0, 20.0 / 9.0]:
+	for aspect in [9.0 / 16.0, 9.0 / 20.0, 16.0 / 9.0, 20.0 / 9.0]:
 		for yaw in [0.0, PI / 4.0, PI / 2.0]:
 			var focus := Vector2(900.0, -900.0)
 			var near_focus := CameraController.clamp_focus(focus, 20.0, aspect, yaw)
@@ -21,6 +21,14 @@ func _initialize() -> void:
 				"clamp is idempotent")
 			check(CameraController.clamp_focus(Vector2.ZERO, 65.0, aspect, yaw) == Vector2.ZERO,
 				"center of the map is unchanged")
+	for side in [-1, 1]:
+		var home := Vector2(34 * side, 5 * side)
+		var enemy := -home
+		var yaw := CameraController.opening_yaw(home, enemy)
+		check(home.rotated(yaw).y > enemy.rotated(yaw).y, "local Keep is south on either side")
+		var near := CameraController.clamp_focus(home * 4.0, 17.0, 9.0 / 16.0, yaw)
+		var far := CameraController.clamp_focus(enemy * 4.0, 17.0, 9.0 / 16.0, yaw)
+		check((near - home).dot(home) > 0 and (far - enemy).dot(enemy) > 0, "portrait pan reaches past either Keep")
 	if failures == 0:
 		print("Camera zoom and bounds tests passed.")
 	quit(1 if failures else 0)

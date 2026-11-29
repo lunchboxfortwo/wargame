@@ -3,27 +3,12 @@ extends "battlefield.gd"
 signal ended(result: int)
 
 const Setup := preload("res://sim/skirmish_setup.gd")
-const Catalog := preload("res://data/roster.gd")
-const Hud := preload("res://ui/map_hud.gd")
 
 var settings := {}
 var boarding_ship := 0
 var _ended := false
 
 var attack_mode := false
-var placement_kind := ""
-var menu := ""
-var plan := {}
-var hud: Hud
-var _placement_parent := "build"
-var _last_tap := -1000
-var _last_tap_kind := ""
-var _last_tap_point := Vector2.ZERO
-var _idle_index := 0
-var _preview_start := Vector2i.ZERO
-var _preview_end := Vector2i.ZERO
-var _preview_dragging := false
-
 
 func _ready() -> void:
 	world = World.new(map.walkable, map.tower_ramp)
@@ -39,7 +24,7 @@ func _ready() -> void:
 	hud.game = self
 	add_child(hud)
 
-	camera.frame(Vector2(-31, -2), 31.0, true)
+	frame_match()
 	battle.sync(0.0)
 
 
@@ -50,9 +35,7 @@ func _process(delta: float) -> void:
 	for id in selected.duplicate():
 		if not world.actors.has(id) or world.actors[id].carrier != 0:
 			selected.erase(id)
-	if menu != "" and not has_worker():
-		_clear_context()
-	if _preview_dragging:
+	if not placement_kind.is_empty() and not plan.is_empty():
 		_update_plan()
 	battle.sync(delta)
 	if not world.beacons.is_empty():
@@ -129,86 +112,32 @@ func _actor_of_kind(kind: String, faction: int, idle := false) -> Actor:
 	return null
 
 
-func primary_actor() -> Actor:
-	return world.actors.get(selected[0]) if not selected.is_empty() else null
-
-
-func selection_is_same_kind() -> bool:
-	var actor := primary_actor()
-	for id in selected:
-		if world.actors[id].kind != actor.kind:
-			return false
-	return true
-
-
 func has_worker() -> bool:
 	for id in selected:
-		if world.actors[id].kind == "peasant":
+		var actor: Actor = world.actors.get(id)
+		if actor and actor.kind == "peasant":
 			return true
 	return false
 
 
-func toggle_pan() -> void:
-	camera.pan_mode = not camera.pan_mode
-	hud.refresh()
-
-
-func select_idle() -> void:
-	var ids := world.idle_workers(0)
-	if ids.is_empty():
-		return
-	var id: int = ids[_idle_index % ids.size()]
-	_idle_index += 1
-	_select([id])
-	if not get_viewport().get_visible_rect().has_point(screen_center(id)):
-		camera.frame(world.actors[id].position, 25.0)
-
-
-func select_army() -> void:
-	var ids := []
-	for id in world.actors:
-		var actor: Actor = world.actors[id]
-		if actor.faction == 0 and actor.is_unit() and actor.definition.has("attack") and actor.kind != "peasant" and actor.carrier == 0:
-			ids.append(id)
-	_select(ids)
-
-
 func _select(ids: Array) -> void:
 	_clear_context()
-	selected = ids
-	hud.refresh()
+	super._select(ids)
+	if hud:
+		hud.refresh()
 
 
 func open_menu(screen: String) -> void:
-	_clear_context()
-	if has_worker():
-		menu = screen
-	hud.refresh()
-
-
-func arm_placement(kind: String) -> void:
-	_placement_parent = menu
-	menu = "placement"
-	placement_kind = kind
-	camera.placement_mode = true
-	hud.refresh()
-
-
-func back() -> void:
-	var previous := _placement_parent if menu == "placement" else ""
-	open_menu(previous)
+	boarding_ship = 0
+	attack_mode = false
+	super.open_menu(screen)
 
 
 func _clear_context() -> void:
 	boarding_ship = 0
 	attack_mode = false
 	menu = ""
-	placement_kind = ""
-	_preview_dragging = false
-	camera.placement_mode = false
-	plan = {}
-	battle.show_plan(plan)
-	overlay.marquee = Rect2()
+	_clear_placement()
 
 
 func squad_order(order: String) -> void:
@@ -281,6 +210,8 @@ func _near_order_target(point: Vector2, gather: bool) -> Actor:
 
 
 func _tap(screen: Vector2) -> void:
+	if not placement_kind.is_empty():
+		return
 	var actor := _pick_actor(screen)
 	var point: Vector2 = map.pick_ground(screen)
 	var primary := primary_actor()
@@ -330,60 +261,3 @@ func _tap(screen: Vector2) -> void:
 	elif not actor:
 		_select([])
 	hud.refresh()
-
-
-func _select_tap(actor: Actor, screen: Vector2) -> void:
-	var now := Time.get_ticks_msec()
-	var ids := [actor.id]
-	if actor.is_unit() and _last_tap_kind == actor.kind and now - _last_tap < 390 and screen.distance_to(_last_tap_point) < 64.0:
-		var viewport := get_viewport().get_visible_rect()
-		ids.clear()
-		for id in views:
-			var candidate: Actor = world.actors[id]
-			if candidate.faction == 0 and candidate.kind == actor.kind and viewport.has_point(screen_center(id)):
-				ids.append(id)
-	_last_tap = now
-	_last_tap_kind = actor.kind
-	_last_tap_point = screen
-	_select(ids)
-
-
-func _start_drag(screen: Vector2) -> void:
-	super._start_drag(screen)
-	if menu == "placement":
-		_preview_start = Vector2i(map.pick_ground(screen).round())
-		_preview_dragging = true
-		_update_drag(screen)
-
-
-func _update_drag(screen: Vector2) -> void:
-	if _preview_dragging:
-		_preview_end = Vector2i(map.pick_ground(screen).round())
-		_update_plan()
-	else:
-		super._update_drag(screen)
-
-
-func _update_plan() -> void:
-	plan = world.preview(0, placement_kind, _preview_start, _preview_end)
-	battle.show_plan(plan)
-	hud.refresh()
-
-
-func _finish_drag(screen: Vector2, canceled: bool) -> void:
-	if _preview_dragging:
-		if not canceled:
-			_update_drag(screen)
-		_preview_dragging = false
-		if not canceled and plan.valid:
-			if world.build(0, placement_kind, _preview_start, _preview_end):
-				Audio.play("build")
-			battle.pulse(Vector2(_preview_end), false)
-			_clear_context()
-		elif canceled:
-			plan.clear()
-			battle.show_plan(plan)
-		hud.refresh()
-		return
-
-	super._finish_drag(screen, canceled)

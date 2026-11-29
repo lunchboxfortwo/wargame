@@ -40,6 +40,8 @@ run_godot --import
 run_godot --script res://tests/camera_math_test.gd
 run_godot --script res://tests/simulation_test.gd
 run_godot --script res://tests/match_input_test.gd
+run_godot --script res://tests/portrait_hud_test.gd
+run_godot --script res://tests/export_online_buildings.gd -- --check "$root/server/buildings.json"
 run_godot --script res://tests/unit_motion_test.gd
 run_godot --script res://tests/terrain_navigation_test.gd
 run_godot --script res://tests/civilizations_test.gd
@@ -107,6 +109,12 @@ done
 manifest=$("$sdk_tools/aapt2" dump permissions "$tmp/signed.apk")
 if ! grep -q 'android.permission.INTERNET' <<<"$manifest"; then
     echo 'Missing Android internet permission.' >&2
+    exit 1
+fi
+orientation=$("$sdk_tools/aapt2" dump xmltree --file AndroidManifest.xml "$tmp/signed.apk")
+if ! grep -Eq 'android:screenOrientation[^=]*=(1|\(type 0x10\)0x1)[[:space:]]*$' <<<"$orientation"; then
+    grep 'screenOrientation' <<<"$orientation" >&2 || true
+    echo 'The exported Android activity must lock to portrait.' >&2
     exit 1
 fi
 badging=$("$sdk_tools/aapt2" dump badging "$tmp/signed.apk" 2> "$tmp/badging.log")

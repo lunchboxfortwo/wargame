@@ -4,14 +4,16 @@ signal tapped(point: Vector2)
 signal drag_started(point: Vector2)
 signal drag_updated(point: Vector2)
 signal drag_finished(point: Vector2, canceled: bool)
+signal selection_mode_changed
 
 const TAP_SLOP := 11.0
+const HOLD_MS := 360
 
 const BOUNDS := Rect2(-53.0, -31.0, 106.0, 62.0)
 const MIN_SPAN := 17.0
 const MAX_SPAN := 101.0
-const OVERVIEW_SPAN := 73.0
-const OVERVIEW_YAW := deg_to_rad(10.0)
+const OVERVIEW_SPAN := 79.0
+const OVERVIEW_YAW := -PI / 2.0
 const PITCH := deg_to_rad(53.0)
 const INERTIA_FALLOFF := 5.5
 const MAX_PAN_SPEED := 100.0
@@ -27,6 +29,7 @@ var _span := OVERVIEW_SPAN
 var _target_span := OVERVIEW_SPAN
 var _yaw := OVERVIEW_YAW
 var _target_yaw := OVERVIEW_YAW
+var _home_yaw := OVERVIEW_YAW
 var _velocity := Vector2.ZERO
 var _last_drag_ms := 0
 var _mouse_pan := false
@@ -36,7 +39,8 @@ var _is_drag := false
 var _capture := false
 var _multitouch := false
 var placement_mode := false
-var pan_mode := false
+var select_once := false
+var _pressed_at := 0
 
 static func zoom_span(span: float, old_distance: float, new_distance: float) -> float:
 	if old_distance <= 1.0 or new_distance <= 1.0:
@@ -50,8 +54,8 @@ static func clamp_focus(focus: Vector2, span: float, aspect: float, yaw: float) 
 		absf(cos(yaw)) * half_width + absf(sin(yaw)) * half_depth,
 		absf(sin(yaw)) * half_width + absf(cos(yaw)) * half_depth
 	)
-	# Keep a margin of terrain visible at the edge of the view at every zoom.
-	var padding := footprint.min(BOUNDS.size * 0.28)
+	# Keep part of the view over the map while letting a portrait view reach every edge.
+	var padding := (footprint * 0.42).min(BOUNDS.size * 0.22)
 	return focus.clamp(BOUNDS.position + padding, BOUNDS.end - padding)
 
 func _ready() -> void:
@@ -59,33 +63,51 @@ func _ready() -> void:
 	_target_span = _span
 	_apply_pose()
 
+static func opening_yaw(home: Vector2, enemy: Vector2) -> float:
+	var south := home - enemy
+	return atan2(south.x, south.y) if south.length_squared() > 0.001 else OVERVIEW_YAW
+
+
+func frame_match(home: Vector2, enemy: Vector2) -> void:
+	_home_yaw = opening_yaw(home, enemy)
+	var span := clampf(home.distance_to(enemy) * sin(PITCH) / 0.56 + 5.0, 56.0, MAX_SPAN)
+	frame(home.lerp(enemy, 0.36), span, true)
+
+
 func frame(point: Vector2, span: float, instant := false) -> void:
-	_target = point
-	_target_span = span
-	_target_yaw = OVERVIEW_YAW
-	_velocity = Vector2.ZERO
+	_target_yaw = _home_yaw
+	_target_span = clampf(span, MIN_SPAN, MAX_SPAN)
+	focus_at(point)
 	if instant:
-		_focused = point
-		_span = span
-		_yaw = OVERVIEW_YAW
+		_focused = _target
+		_span = _target_span
+		_yaw = _target_yaw
 		_apply_pose()
+
+
+func focus_at(point: Vector2) -> void:
+	_target = clamp_focus(point, _target_span, get_viewport().get_visible_rect().size.aspect(), _target_yaw)
+	_velocity = Vector2.ZERO
+
+
+func set_select_once(armed: bool) -> void:
+	if select_once != armed:
+		select_once = armed
+		selection_mode_changed.emit()
 
 
 func _overview_span() -> float:
 	var aspect := get_viewport().get_visible_rect().size.aspect()
 	return lerpf(OVERVIEW_SPAN, 65.0, smoothstep(16.0 / 9.0, 20.0 / 9.0, aspect))
 
+
 func show_overview() -> void:
-	_target = Vector2.ZERO
-	_target_span = _overview_span()
-	_target_yaw = OVERVIEW_YAW
-	_velocity = Vector2.ZERO
+	frame(Vector2.ZERO, _overview_span())
+
 
 func show_ford() -> void:
-	_target = Vector2(0.0, 2.0)
-	_target_span = 29.0
-	_target_yaw = OVERVIEW_YAW
-	_velocity = Vector2.ZERO
+	frame(Vector2(0.0, 2.0), 29.0)
+
 
 func _process(delta: float) -> void:
 	if _touches.is_empty() and not _mouse_pan:
@@ -128,7 +150,7 @@ func _input(event: InputEvent) -> void:
 		if _pair.size() > 1 and _pair.has(event.index):
 			_pinch(old_pair, _pair_positions())
 		elif not _multitouch:
-			_drag(event.position, event.position - previous, pan_mode and not placement_mode)
+			_drag(event.position, event.position - previous, true)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION:
 		if event.button_index == MOUSE_BUTTON_RIGHT and not event.pressed and _mouse_pan:
@@ -155,6 +177,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_cancel_capture(event.position)
 			_multitouch = true
 			_is_drag = true
+			set_select_once(false)
 		_touches[event.index] = event.position
 		if _pair.size() < 2:
 			_refresh_pair()
@@ -178,24 +201,26 @@ func _unhandled_input(event: InputEvent) -> void:
 func _begin(point: Vector2) -> void:
 	_start = point
 	_velocity = Vector2.ZERO
-	_last_drag_ms = Time.get_ticks_msec()
+	_pressed_at = Time.get_ticks_msec()
+	_last_drag_ms = _pressed_at
 	_is_drag = false
 	_capture = placement_mode
 	if _capture:
 		drag_started.emit(point)
 
 
-func _drag(point: Vector2, relative: Vector2, pan: bool) -> void:
+func _drag(point: Vector2, relative: Vector2, touch: bool) -> void:
 	if _capture:
 		drag_updated.emit(point)
-	elif _is_drag and pan:
+	elif _is_drag:
 		_pan(relative, true)
 	elif point.distance_to(_start) > TAP_SLOP:
 		_is_drag = true
-		if pan:
+		if touch and not select_once and Time.get_ticks_msec() - _pressed_at < HOLD_MS:
 			_pan(point - _start, true)
 		else:
 			_capture = true
+			set_select_once(false)
 			drag_started.emit(_start)
 			drag_updated.emit(point)
 
@@ -205,6 +230,7 @@ func _finish(point: Vector2, canceled: bool) -> void:
 		_capture = false
 		drag_finished.emit(point, canceled)
 	elif not _is_drag and not canceled and point.distance_to(_start) <= TAP_SLOP:
+		set_select_once(false)
 		tapped.emit(point)
 
 
@@ -217,6 +243,7 @@ func _cancel_capture(point: Vector2) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_cancel_capture(_start)
+		set_select_once(false)
 		_touches.clear()
 		_pair.clear()
 		_multitouch = false
