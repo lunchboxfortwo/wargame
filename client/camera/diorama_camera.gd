@@ -143,7 +143,8 @@ func _apply_pose() -> void:
 	look_at(focus)
 
 func _input(event: InputEvent) -> void:
-	# A map gesture keeps its fingers when they cross the HUD.
+	# Only presses admitted by _unhandled_input own a map gesture.
+	# The HUD keeps its own touch drags, even when they leave the tray.
 	if event is InputEventScreenTouch and not event.pressed and _touches.has(event.index):
 		if _touches.size() == 1 and not _multitouch:
 			_finish(event.position, event.canceled)

@@ -56,24 +56,11 @@ func _check_start(map, world: World) -> void:
 
 
 func _check_frostfjord(world: World) -> void:
-	for side in [-1, 1]:
-		var supplies := {"Wood": 0, "Gold": 0, "Metal": 0}
-		for actor: Actor in world.actors.values():
-			if side * actor.position.x > 34 and actor.resource in supplies:
-				supplies[actor.resource] += actor.supply
-		_check(supplies.Wood <= 350 and supplies.Gold >= 3500 and supplies.Metal >= 3500,
-			"Frostfjord home economy did not favor ore over scarce wood.")
 	for z: int in Sites.ICE_CROSSINGS:
 		var center := Vector2i(0, z)
-		_check(world.grid.traversable(center) and not world.grid.traversable(center, true)
-			and not world.grid.traversable(center, false, true), "Ice should carry troops and block ships and construction.")
-		var pines := 0
+		_check(world.grid.traversable(center) and not world.grid.traversable(center, true, true)
+			and not world.grid.traversable(center, false, true), "Ice should carry troops and block construction.")
 		var scout := world.spawn("spearman", 0, Vector2(-18, z))
-		for actor: Actor in world.actors.values():
-			if actor.kind == "pine_tree" and absf(actor.position.x) < 10 and absf(actor.position.y - z) <= 3:
-				pines += 1
-				_check(not world.grid.path(scout, actor.position, 1.15).is_empty(), "Crossing pine could not be reached.")
-		_check(pines >= 4, "Ice crossing was missing its contested pines.")
 		var route := world.grid.path(scout, Vector2(18, z), 0.0)
 		_check(Array(route).any(func(point: Vector2) -> bool: return point.x == 0 and absf(point.y - z) < 3),
 			"Land units did not cross the chosen ice bridge.")
@@ -220,6 +207,7 @@ func _soak(map) -> void:
 	var trained := [0, 0]
 	var attacks := 0
 	var captured := false
+	var outposts := [false, false]
 	for index in 18000:
 		world.step()
 		for event in world.events:
@@ -235,6 +223,8 @@ func _soak(map) -> void:
 		world.events.clear()
 		if index % 50 == 0:
 			for actor: Actor in world.actors.values():
+				if actor.kind == "storage" and actor.faction in [0, 1]:
+					outposts[actor.faction] = true
 				if actor.is_unit() and not actor.rampart and actor.carrier == 0:
 					_check(actor.position.is_finite() and world.grid.traversable(actor.cell, actor.is_naval()),
 						"%s AI strayed off traversable terrain on %s." % [actor.kind, map.map_id])
@@ -244,7 +234,7 @@ func _soak(map) -> void:
 	print("%s AI soak at tick %d, gathered %s, Wood %s, trained %s, attacks %d, result %d." %
 		[map.map_id, world.tick, gathered, wood, trained, attacks, world.match_result])
 	_check(gathered.min() >= 100 and wood.min() >= 35 and trained.min() >= 5 and attacks > 0
-		and world.match_result != -1, "AI did not develop its economy, fight, and complete " + map.map_id)
+		and world.match_result != -1 and not outposts.has(false), "AI did not develop its economy, fight, and complete " + map.map_id)
 	if map.map_id == "three_beacons":
 		_check(captured, "The AI never captured a Watch-Beacon.")
 

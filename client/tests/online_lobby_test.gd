@@ -90,7 +90,7 @@ func _run() -> void:
 	_guest._peer.close(1011, "Test transport loss")
 	if not await _until(func(): return _guest.status == "reconnecting", "Lost transport triggered automatic reconnect."):
 		return
-	if not _place_building(builder, "Build Farm", Vector2(50, 60), false):
+	if not _place_building(builder, "Build Farm", Vector2(51, 60), false):
 		return
 	if not await _until(func(): return (saw_snapshot[0] and _in_sync() and _guest.tick > last_tick
 			and not _unit(_host.player_id, "farm").is_empty()), "Reconnect received the farm placed by mouse and resumed live deltas."):
@@ -104,6 +104,8 @@ func _run() -> void:
 		return
 	if not await _check_edge_orders(scout):
 		return
+	if not await _check_remote_construction():
+		return
 	if not await _leave_match():
 		return
 	_guest.leave()
@@ -116,6 +118,25 @@ func _run() -> void:
 		return
 	print("Online checks passed (lobby creation, live touch and mouse placement, synchronized commands, reconnect and match exit).")
 	quit()
+
+
+func _check_remote_construction() -> bool:
+	var arena = _launcher.online_match
+	for entry in [["shipyard", Vector2i(-47, 33)], ["storage", Vector2i(-49, -47)], ["house", Vector2i(-45, -47)]]:
+		arena.placement_kind = entry[0]
+		arena._preview_start = entry[1]
+		arena._preview_end = entry[1]
+		arena._update_plan()
+		if not _check(arena.plan.valid, "Online preview refused %s at %s." % entry):
+			return false
+		if not _check(arena._commit_placement(), "Online command refused %s." % entry[0]):
+			return false
+		var expected: Vector2 = arena._server_point(Vector2(entry[1]))
+		if not await _until(func(): return _in_sync() and _host.entities.values().any(
+				func(entity): return entity.kind == entry[0] and Vector2(entity.x, entity.z) == expected), "Remote Online construction"):
+			return false
+		arena.back()
+	return true
 
 
 func _check_edge_orders(scout: String) -> bool:
@@ -258,7 +279,7 @@ func _leave_match() -> bool:
 
 func _button(parent: Node, caption: String) -> Button:
 	for button: Button in parent.find_children("*", "Button", true, false):
-		if button.text == caption:
+		if button.text == caption or button.name == caption:
 			return button
 	return null
 

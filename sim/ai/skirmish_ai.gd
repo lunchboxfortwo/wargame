@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Actor := preload("../actor.gd")
+const Sites := preload("../strategic_sites.gd")
 const Grid := preload("../grid.gd")
 
 const SIGNATURE := {
@@ -26,17 +27,22 @@ var direction: int
 var next_wave: int
 var waves := 0
 var _built_defense_tower := false
+var _lanes: Array
+var _assault_waypoints := {}
+var _expansions: Array[Vector2]
 var _sites: Array[Vector2i] = []
 
 
-func _init(team: int, enemy: int, level: int, keep_at: Vector2, toward_enemy: int) -> void:
+func _init(team: int, enemy: int, level: int, keep_at: Vector2, toward_enemy: int, map_id := "") -> void:
 	faction = team
 	opponent = enemy
 	difficulty = clampi(level, 0, 2)
 	home = keep_at
 	direction = toward_enemy
+	_expansions = Sites.expansions(map_id, direction)
+	_lanes = Sites.LANES.get(map_id, [])
 	next_wave = [1850, 1660, 1060][difficulty] + team * 45
-	_sites = Grid.footprint(Vector2i(home), 38)
+	_sites = Grid.footprint(Vector2i(home), 54)
 	_sites.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		return Vector2(a).distance_squared_to(home) < Vector2(b).distance_squared_to(home))
 
@@ -65,7 +71,16 @@ func step(world) -> void:
 		return
 	var state: Dictionary = world.factions[faction]
 	var balances: Dictionary = state.stock
-	_assign_workers(world, workers)
+	_assign_workers(world, workers, structures.get("storage", []))
+	for kind in ["barracks", "shooting_range"]:
+		if not structures.has(kind):
+			_build(world, kind)
+			if world.tick < 600 and state.tier == 1 and not workers.is_empty():
+				return
+	if world.tick >= 550 and not structures.has("storage") and not _expansions.is_empty():
+		_expand(world)
+		if not structures.has("storage") and balances.Wood < 140 and balances.Metal >= 35:
+			return
 	if state.tier == 1 and world.tick > [620, 450, 310][difficulty] or state.tier == 2 and world.tick > [1310, 950, 780][difficulty]:
 		world.upgrade(faction)
 
@@ -78,15 +93,17 @@ func step(world) -> void:
 		var market: Actor = structures.market.front()
 		world.exchange(market.id, faction, "Wood", false)
 	if state.tier > 1:
-		if not structures.has("siege_workshop"):
-			_build(world, "siege_workshop")
-		if not structures.has("market") and balances.Wood > 115:
-			_build(world, "market")
 		_defense(world, structures)
-	if not structures.has("shipyard") and world.actors.values().any(func(actor: Actor) -> bool: return actor.kind == "fish_shoal"):
-		_build(world, "shipyard")
-
 	var tower_budget := _build_defense_tower(world, structures)
+	if tower_budget.is_empty():
+		if state.tier > 1:
+			if not structures.has("siege_workshop"):
+				_build(world, "siege_workshop")
+			if not structures.has("market") and balances.Wood > 115:
+				_build(world, "market")
+		if not structures.has("shipyard") and world.actors.values().any(func(actor: Actor) -> bool: return actor.kind == "fish_shoal"):
+			_build(world, "shipyard")
+
 	var signature: Dictionary = SIGNATURE[state.civ_id]
 	for kind in PRODUCTION:
 		if not structures.has(kind):
@@ -135,11 +152,26 @@ func step(world) -> void:
 				var target := _objective(world, unit, enemy)
 				world.order_units(faction, [unit.id], "attack", target.position, target.id)
 			else:
-				var approach := enemy.position - Vector2(direction * 4, 0)
-				world.order_units(faction, [unit.id], "attack_move", approach)
+				var approach := Vector2(direction * 18, enemy.position.y)
+				var waypoint := Vector2(18 * direction, _lanes[posmod(unit.id + waves, _lanes.size())]) if not _lanes.is_empty() else approach
+				if direction * unit.position.x < 0 and not world.grid.path(unit, waypoint, 0.0).is_empty():
+					_assault_waypoints[unit.id] = waypoint
+					world.order_units(faction, [unit.id], "attack_move", waypoint)
+				else:
+					var target := _objective(world, unit, enemy)
+					world.order_units(faction, [unit.id], "attack", target.position, target.id)
 		for ship in fleet:
 			if ship.definition.has("attack"):
 				_send_ship(world, ship, enemy)
+
+	for id in _assault_waypoints.keys():
+		var unit: Actor = world.actors.get(id)
+		if not unit:
+			_assault_waypoints.erase(id)
+		elif unit.position.distance_to(_assault_waypoints[id]) < 1.5 or unit.order == "idle":
+			_assault_waypoints.erase(id)
+			var target := _objective(world, unit, enemy)
+			world.order_units(faction, [id], "attack", target.position, target.id)
 
 	for unit in army:
 		if unit.definition.has("deploy_ticks") and unit.order == "attack":
@@ -198,8 +230,14 @@ func _can_support_flagship(world, structures: Dictionary, producer: String, cost
 	return true
 
 
-func _assign_workers(world, workers: Array[Actor]) -> void:
+func _assign_workers(world, workers: Array[Actor], outposts: Array) -> void:
 	var assignments := ["Wood", "Gold", "Food", "Metal", "Wood", "Food", "Gold", "Metal", "Food", "Wood", "Gold"]
+	var state: Dictionary = world.factions[faction]
+	if state.tier == 3 and not _built_defense_tower:
+		var tower: Dictionary = world.definition(faction, world.defense_tower(faction))
+		if state.stock.Metal < tower.get("cost", {}).get("Metal", 0):
+			assignments[0] = "Metal"
+			assignments[1] = "Metal"
 	var claimed := {}
 	for index in workers.size():
 		var worker := workers[index]
@@ -211,7 +249,10 @@ func _assign_workers(world, workers: Array[Actor]) -> void:
 				continue
 			if source.supply <= 0 and source.kind != "wheat_farm":
 				continue
-			var candidate: float = home.distance_to(source.position) + claimed.get(source.id, 0) * 14.0
+			var distance := home.distance_to(source.position)
+			for outpost: Actor in outposts:
+				distance = minf(distance, outpost.position.distance_to(source.position))
+			var candidate: float = distance + claimed.get(source.id, 0) * 14.0
 			if candidate < score:
 				score = candidate
 				best = source
@@ -222,11 +263,27 @@ func _assign_workers(world, workers: Array[Actor]) -> void:
 			world.order_units(faction, [worker.id], "gather", best.position, best.id)
 
 
+func _expand(world) -> void:
+	var spec: Dictionary = world.definition(faction, "storage")
+	if not world.can_pay(faction, spec.cost):
+		return
+	for site in _expansions:
+		var center := Vector2i(site)
+		var candidates := Grid.footprint(center, 4)
+		candidates.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+			return center.distance_squared_to(a) < center.distance_squared_to(b))
+		for cell in candidates:
+			if world.build(faction, "storage", cell, cell):
+				return
+
+
 func _build(world, kind: String) -> bool:
 	if not world.available(faction, kind) or not world.can_pay(faction, world.definition(faction, kind).cost):
 		return false
 	var naval := kind == "shipyard"
 	for cell in _sites:
+		if not naval and Vector2(cell).distance_squared_to(home) < 64.0:
+			continue
 		if world.grid.occupied.has(cell) or not world.grid.traversable(cell, naval, true):
 			continue
 		if world.build(faction, kind, cell, cell):

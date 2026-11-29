@@ -1,11 +1,12 @@
 extends RefCounted
 
 const World := preload("world.gd")
+const Grid := preload("grid.gd")
 const Actor := preload("actor.gd")
 const AI := preload("ai/skirmish_ai.gd")
 const Sites := preload("strategic_sites.gd")
-const STARTING_STOCK := {"Food": 215, "Wood": 215, "Metal": 125, "Gold": 125}
-const FROSTFJORD_STOCK := {"Food": 215, "Wood": 270, "Metal": 125, "Gold": 125}
+const STARTING_STOCK := {"Food": 160, "Wood": 240, "Metal": 80, "Gold": 80}
+const FROSTFJORD_STOCK := {"Food": 160, "Wood": 290, "Metal": 80, "Gold": 80}
 const BANDITS := 2
 
 
@@ -29,21 +30,15 @@ static func seed(world: World, map_id: String, civs: Array, difficulty: int, bot
 		_base(world, faction, keep_at, side, frostfjord)
 		if map_id == "twin_castles":
 			_fortify_plateau(world, faction, Vector2i(keep_at), side)
-		if not frostfjord:
-			add_resource_clusters(world, keep_at, side)
-		else:
-			world.add_source("gold_ore", keep_at + Vector2(-4, -7) * side, "Gold", 1600)
-			world.add_source("metal_ore", keep_at + Vector2(7, 9) * side, "Metal", 1600)
 		if faction == 1 or both_ai:
-			world.controllers.append(AI.new(faction, 1 - faction, difficulty, keep_at, side))
+			world.controllers.append(AI.new(faction, 1 - faction, difficulty, keep_at, side, map_id))
 	_add_expansions(world, map_id)
 	match map_id:
 		"archipelago_river":
 			_fish(world, [Vector2(-20, 24), Vector2(20, -20), Vector2(-10, 35), Vector2(10, -34)])
+		"twin_castles":
+			_fish(world, [Vector2(0, -38), Vector2(0, 39)])
 		"frostfjord_crossing":
-			for crossing: int in Sites.ICE_CROSSINGS:
-				for x in [-8, -5, -3, 3, 5, 8]:
-					world.add_source("pine_tree", Vector2(x, crossing + 2 * signi(x)), "Wood", 650)
 			_fish(world, [Vector2(-9, -36), Vector2(9, 37), Vector2(0, -53), Vector2(0, 53)])
 		"three_beacons":
 			for label: String in Sites.BEACONS:
@@ -53,38 +48,47 @@ static func seed(world: World, map_id: String, civs: Array, difficulty: int, bot
 			_fish(world, [Vector2(-8, 43), Vector2(15, 51), Vector2(-15, 57)])
 		"citadel_of_the_sun":
 			_seed_citadel(world)
+			_fish(world, [Vector2(-61, -61), Vector2(61, 61)])
 
 
 static func _add_expansions(world: World, map_id: String) -> void:
-	for side in [-1, 1]:
-		var bank := 37 if map_id in ["archipelago_river", "twin_castles"] else 23
-		for entry in [
-			["gold_ore", Vector2(bank, 11), "Gold", 1800],
-			["metal_ore", Vector2(bank + 2, -13), "Metal", 1800],
-			["pine_tree", Vector2(bank + 1, 16), "Wood", 1000],
-			["oak_tree", Vector2(bank + 3, 18), "Wood", 1000],
-		]:
-			var at: Vector2 = entry[1] * side
-			if map_id == "frostfjord_crossing" and entry[2] == "Wood":
-				at = Vector2(28, at.y * side - 14) * side
-			if world.grid.traversable(Vector2i(at), false, true):
-				world.add_source(entry[0], at, entry[2], entry[3])
+	for direction in [-1, 1]:
+		var sites := Sites.expansions(map_id, direction)
+		for index in sites.size():
+			var center := sites[index]
+			var supply: int = [1600, 1900, 2400][index]
+			for entry in [
+				["gold_ore", Vector2(-4, -3), "Gold"],
+				["metal_ore", Vector2(4, -3), "Metal"],
+				["pine_tree", Vector2(-4, 4), "Wood"],
+				["oak_tree", Vector2(4, 4), "Wood"],
+			]:
+				var target := Vector2i(center + entry[1] * direction)
+				var candidates := Grid.footprint(target, 5)
+				candidates.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+					return target.distance_squared_to(a) < target.distance_squared_to(b))
+				for cell in candidates:
+					var home_offset := (cell - Vector2i(keep_position(map_id, 0 if direction == 1 else 1))).abs()
+					if cell.distance_squared_to(Vector2i(center)) < 9 or maxi(home_offset.x, home_offset.y) <= 16:
+						continue
+					if world.grid.traversable(cell, false, true) and not world.grid.occupied.has(cell):
+						world.add_source(entry[0], Vector2(cell), entry[2], supply)
+						break
 
 
 static func _base(world: World, faction: int, center: Vector2, side: int, frostfjord: bool) -> void:
 	for entry in [
 		["keep", Vector2.ZERO], ["house", Vector2(-7, 2)], ["wheat_farm", Vector2(-4, 6)],
-		["barracks", Vector2(7, -1)], ["shooting_range", Vector2(0, -7)],
 	]:
 		var at: Vector2 = center + entry[1] * side
 		world.spawn(entry[0], faction, at)
 
 	var sources: Array[Actor] = [
 		world.add_source("pine_tree" if frostfjord else "oak_tree", center + Vector2(-11, 1) * side,
-			"Wood", 160 if frostfjord else 1400),
-		world.add_source("gold_ore", center + Vector2(-7, -4) * side, "Gold", 2000 if frostfjord else 1000),
-		world.add_source("metal_ore", center + Vector2(5, 7) * side, "Metal", 2000 if frostfjord else 1000),
-		world.add_source("pine_tree", center + Vector2(-9, 7) * side, "Wood", 160 if frostfjord else 1250),
+			"Wood", 420),
+		world.add_source("gold_ore", center + Vector2(-7, -4) * side, "Gold", 500),
+		world.add_source("metal_ore", center + Vector2(5, 7) * side, "Metal", 500),
+		world.add_source("pine_tree", center + Vector2(-9, 7) * side, "Wood", 380),
 	]
 	var farm: Actor = world.grid.occupied[Vector2i(center + Vector2(-4, 6) * side)]
 	sources.append(farm)
@@ -96,7 +100,6 @@ static func _base(world: World, faction: int, center: Vector2, side: int, frostf
 			world.order_units(faction, [worker.id], "gather", source.position, source.id)
 	for offset in [Vector2(6, 3), Vector2(8, 3)]:
 		world.spawn("spearman", faction, center + offset * side)
-	world.spawn("archer", faction, center + Vector2(9, 5) * side)
 
 
 static func _fish(world: World, points: Array) -> void:

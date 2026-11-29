@@ -1,8 +1,10 @@
 extends Node
 
 signal mute_changed(caption: String)
+signal music_changed(caption: String)
 
 const Prefs := preload("res://net/preferences.gd")
+const Music := preload("music.gd")
 const RATE := 22050
 const EFFECTS := {
 	"tap": [0.07, 780.0, 420.0, 0.16],
@@ -23,12 +25,36 @@ const MELODIES := {
 }
 
 var muted := false
+var music_enabled := true
 var _players := {}
 var _last_played := {}
+var _music_player: AudioStreamPlayer
+var _music_job: Thread
+var _tracks := {}
+var _track := ""
 
 
 func _ready() -> void:
-	muted = Prefs.load_values().muted
+	var prefs := Prefs.load_values()
+	muted = prefs.muted
+	music_enabled = prefs.music_enabled
+	_music_player = AudioStreamPlayer.new()
+	_music_player.volume_db = Music.VOLUME_DB
+	add_child(_music_player)
+	set_process(false)
+
+
+func _process(_delta: float) -> void:
+	if not _music_job.is_alive():
+		_tracks = _music_job.wait_to_finish()
+		_music_job = null
+		set_process(false)
+		_sync_music()
+
+
+func _exit_tree() -> void:
+	if _music_job:
+		_music_job.wait_to_finish()
 
 
 static func _service() -> Node:
@@ -51,6 +77,50 @@ static func toggle_button(button: Button) -> void:
 	button.pressed.connect(service._toggle)
 
 
+static func music_button(button: Button) -> void:
+	var service := _service()
+	if not service:
+		return
+	button.text = "Music On" if service.music_enabled else "Music Off"
+	service.music_changed.connect(button.set_text)
+	button.pressed.connect(service._toggle_music)
+
+
+static func play_music(track: String) -> void:
+	var service := _service()
+	if service and service.is_inside_tree():
+		service._set_music(track)
+
+
+func _set_music(track: String) -> void:
+	_track = track
+	_sync_music()
+
+
+func _sync_music() -> void:
+	if muted or not music_enabled or _track.is_empty():
+		_music_player.stop()
+		return
+	var stream: AudioStreamWAV = _tracks.get(_track)
+	if stream:
+		if _music_player.stream != stream:
+			_music_player.stream = stream
+		if not _music_player.playing:
+			_music_player.play()
+	elif not _music_job and DisplayServer.get_name() != "headless":
+		var job := Thread.new()
+		if job.start(func(): return {"menu": Music.synthesize(false), "battle": Music.synthesize(true)}) == OK:
+			_music_job = job
+			set_process(true)
+
+
+func _toggle_music() -> void:
+	music_enabled = not music_enabled
+	Prefs.save_music_enabled(music_enabled)
+	_sync_music()
+	music_changed.emit("Music On" if music_enabled else "Music Off")
+
+
 func _toggle() -> void:
 	muted = not muted
 	Prefs.save_muted(muted)
@@ -59,6 +129,7 @@ func _toggle() -> void:
 			player.stop()
 	else:
 		_play("tap")
+	_sync_music()
 	mute_changed.emit("Audio Off" if muted else "Audio On")
 
 

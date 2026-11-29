@@ -1,6 +1,8 @@
 extends SceneTree
 
 const MAPS := [preload("res://maps/archipelago_river.tscn"), preload("res://maps/twin_castles.tscn")]
+const Launcher := preload("res://game/launcher.gd")
+const Sites := preload("res://sim/strategic_sites.gd")
 const World := preload("res://sim/world.gd")
 const Grid := preload("res://sim/grid.gd")
 const Setup := preload("res://sim/skirmish_setup.gd")
@@ -14,9 +16,36 @@ func _initialize() -> void:
 		_check_crossing_approaches(map)
 		_check_map(map)
 		map.free()
+	for id: String in Launcher.MAP_SCENES:
+		var map = Launcher.MAP_SCENES[id].instantiate()
+		map._islands = map._make_islands()
+		_check_independent_lanes(map, id)
+		map.free()
 	if failures == 0:
 		print("Terrain checks passed (farmland terraces, both crossings, resource and building access, removable boulders).")
 	quit(1 if failures else 0)
+
+
+func _check_independent_lanes(map, id: String) -> void:
+	var lanes: Array = Sites.LANES[id]
+	for z: int in lanes:
+		# Block the entire midline apart from this corridor, including the main crossing.
+		var world := World.new(func(cell: Vector2i, naval: bool, placement: bool) -> bool:
+			return (absi(cell.x) > 2 or absi(cell.y - z) <= 4) and map.walkable(cell, naval, placement))
+		world.add_faction(0)
+		var start := Setup.keep_position(id, 0)
+		var finish := Setup.keep_position(id, 1)
+		var scout := world.spawn("spearman", 0, start)
+		var path := world.grid.path(scout, finish, 0.0)
+		_check(not path.is_empty(), "%s lacks an independent crossing near z=%d." % [id, z])
+
+	if id in ["archipelago_river", "twin_castles"]:
+		var world := World.new(map.walkable)
+		world.add_faction(0)
+		for kind in ["war_galley", "transport_ship", "fishing_boat"]:
+			var ship := world.spawn(kind, 0, Vector2(0, -39))
+			_check(not world.grid.path(ship, Vector2(0, 39), 0.0).is_empty(),
+				"%s cannot navigate the %s channel." % [kind, id])
 
 
 func _check_crossing_approaches(map) -> void:

@@ -22,7 +22,7 @@ func _road_landing_x(index: int) -> float:
 
 
 func ground_height(point: Vector2) -> float:
-	var height := _island_height(point)
+	var height := super.ground_height(point)
 	if _on_bridge(point):
 		height = maxf(height, DECK_HEIGHT)
 	return height
@@ -30,8 +30,13 @@ func ground_height(point: Vector2) -> float:
 
 func walkable(cell: Vector2i, naval: bool, placement: bool) -> bool:
 	if _on_bridge(Vector2(cell)) and _island_height(Vector2(cell)) < DECK_HEIGHT:
-		return not placement and not naval and absf(float(cell.y) - _ford_z(cell.x)) < 2.0
+		return not placement and (naval and _island_height(Vector2(cell)) < 0.15 \
+			or not naval and absf(float(cell.y) - _ford_z(cell.x)) < 2.0)
 	return super.walkable(cell, naval, placement)
+
+
+func _shoal_distance(point: Vector2) -> float:
+	return minf(absf(point.y + 25.0), absf(point.y - 25.0))
 
 
 func _on_bridge(point: Vector2) -> bool:
