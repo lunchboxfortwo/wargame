@@ -1,169 +1,124 @@
 extends CanvasLayer
 
-const Audio := preload("res://audio/sfx.gd")
+const Stage := preload("lobby_stage.gd")
+const UI := preload("online_controls.gd")
 const Civs := preload("res://data/civilizations.gd")
-const Hud := preload("map_hud.gd")
 const Maps := preload("res://maps/map_catalog.gd")
+const Hud := preload("map_hud.gd")
+const CivSkin := preload("civ_hud_theme.gd")
+const UNIQUE := ["teutonic_knight", "viking_longboat", "great_turkish_bombard", "samurai"]
 
 var launcher
-var _shade: ColorRect
+var _shade: Stage
 var _panel: PanelContainer
-var _body: VBoxContainer
 var _groups := {}
-var _summaries := {}
+var _seats := {}
+var _sheets := {}
 var _settings: Dictionary
-var _map_choices: GridContainer
-var _panel_width := 0
-var _scroll: ScrollContainer
+var _summary: Label
 
 
-func _ready() -> void:
-	_shade = ColorRect.new()
-	_shade.color = Color("#10151ab3")
+func _open() -> void:
+	if _shade:
+		remove_child(_shade)
+		_shade.queue_free()
+	_groups.clear()
+	_seats.clear()
+	_sheets.clear()
+	_shade = Stage.new()
 	add_child(_shade)
-	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	get_viewport().size_changed.connect(_position_panel)
+	_panel = _shade.frame
 
 
 func show_setup(settings: Dictionary) -> void:
 	_settings = settings
-	_open_panel(680)
-	_setup_header()
-	var opposing := _column(_body, 14)
-	for seat in ["player", "opponent"]:
-		var column := _column(opposing, 8)
-		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_label(column, "PLAYER CIVILIZATION" if seat == "player" else "AI CIVILIZATION", 14, Hud.AMBER)
-		var cards := GridContainer.new()
-		cards.columns = 4
-		cards.add_theme_constant_override("h_separation", 7)
-		cards.add_theme_constant_override("v_separation", 7)
-		column.add_child(cards)
-		for id: String in Civs.IDS:
-			var civ: Dictionary = Civs.config(id)
-			_choice(cards, "Ottomans" if id == "ottomans" else civ.name, seat, id)
-		_summaries[seat] = _label(column, "", 14, Hud.MUTED)
-	_separator()
-	var maps := _column(_body, 7)
-	_label(maps, "MAP", 14, Hud.AMBER)
-	_map_choices = GridContainer.new()
-	_map_choices.add_theme_constant_override("h_separation", 7)
-	_map_choices.add_theme_constant_override("v_separation", 7)
-	maps.add_child(_map_choices)
+	_open()
+	_shade.heading("WARGAME", "Skirmish setup", true)
+	_shade.navigation(false, launcher.show_online, quick_play)
+	var maps := Stage.section(_shade.body, "Battlefield", "Swipe maps  →")
+	var strip := preload("lobby_carousel.gd").new()
+	strip.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	maps.add_child(strip)
+	var cards := UI.row(strip, 8)
 	for id: String in Maps.NAMES:
-		_choice(_map_choices, Maps.NAMES[id], "map", id)
-	_separator()
-	var actions := _column(_body, 9)
-	var levels := _column(actions, 7)
-	_label(levels, "DIFFICULTY", 14, Hud.AMBER)
-	var difficulty := _row(levels, 7)
-	for index in 3:
-		_choice(difficulty, ["Easy", "Normal", "Hard"][index], "difficulty", index)
-	var launch := _button(actions, "Start Match", launcher.start_match, true)
-	launch.set_meta("height", 60.0)
-	launch.size_flags_vertical = Control.SIZE_SHRINK_END
-	_update_choices()
-	_position_panel()
+		var card := UI.button(cards, "", _choose.bind("map", id), _shade.height)
+		card.set_meta("min_height", 144)
+		UI.target(card, _shade.height, 235)
+		card.mouse_filter = Control.MOUSE_FILTER_PASS
+		var content := UI.column(card, 0)
+		content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		content.offset_left = 6
+		content.offset_right = -6
+		content.offset_top = 5
+		var art := Stage.picture(content, load("res://assets/ui/maps/%s.png" % id), Vector2(0, 83))
+		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		UI.label(content, Maps.NAMES[id], 20, Hud.INK, true)
+		UI.label(content, Stage.TAGS[id], 14, Hud.AMBER)
+		_passthrough(content)
+		card.accessibility_name = Maps.NAMES[id]
+		_track(card, "map", id)
+		if id == settings.map:
+			strip.ensure_control_visible.call_deferred(card)
+	var versus := Stage.section(_shade.body, "Civilizations", "Tap to swap")
+	var seats := UI.row(versus)
+	for seat in ["player", "opponent"]:
+		if seat == "opponent":
+			UI.label(seats, "VS", 20, Hud.AMBER, true).text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+		var btn := UI.button(seats, "", _pick.bind(seat), _shade.height)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.set_meta("min_height", 104)
+		UI.target(btn, _shade.height)
+		_seats[seat] = btn
+		_build_picker(seat)
+	var rules := Stage.section(_shade.body, "AI difficulty")
+	var levels := UI.row(rules)
+	for i in 3:
+		var btn := UI.button(levels, ["Easy", "Normal", "Hard"][i], _choose.bind("difficulty", i), _shade.height)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_track(btn, "difficulty", i)
+	var launch := UI.button(_shade.footer, "Start Match", launcher.start_match, _shade.height, 0, true)
+	var face := UI.face(launch, "LAUNCH BATTLE")
+	face.add_theme_color_override("font_color", Color("#251d11"))
+	_summary = UI.label(_shade.footer, "", 16)
+	_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_update()
 
 
-func _setup_header() -> void:
-	var header := _row(_body, 8)
-	var crest := TextureRect.new()
-	crest.texture = preload("res://assets/wargame-icon.png")
-	crest.custom_minimum_size = Vector2(56, 56)
-	crest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	crest.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	crest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	header.add_child(crest)
-	var heading := _label(header, "Skirmish Setup", 39, Hud.INK, Hud.TITLE_FONT)
-	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var navigation := _row(_body, 7)
-	var audio := _button(navigation, "Audio On", Callable())
-	Audio.toggle_button(audio)
-	_button(navigation, "Online Lobbies", launcher.show_online)
+func _build_picker(seat: String) -> void:
+	var sheet := _shade.make_sheet("Player civilization" if seat == "player" else "Rival civilization", _shade.dismiss)
+	_sheets[seat] = sheet
+	for id: String in Civs.IDS:
+		var cfg := Civs.config(id)
+		var skin := CivSkin.new(id)
+		var tower: String = cfg.unique_buildings.keys()[0]
+		var unit: String = UNIQUE[Civs.IDS.find(id)]
+		var button := UI.button(sheet, "", _choose.bind(seat, id), _shade.height)
+		button.set_meta("min_height", 112)
+		UI.target(button, _shade.height)
+		var column := UI.column(button, 2)
+		column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		column.offset_left = 12
+		column.offset_right = -12
+		column.alignment = BoxContainer.ALIGNMENT_CENTER
+		var row := UI.row(column, 5)
+		Stage.picture(row, skin.texture("crest"), Vector2(38, 44))
+		UI.label(row, _name(id), 24, Hud.INK, true).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		for model: String in [cfg.keep, unit, tower]:
+			Stage.picture(row, skin.model(model), Vector2(60, 54))
+		UI.label(column, cfg.description, 16)
+		var defense: Dictionary = cfg.unique_buildings[tower]
+		UI.label(column, "%s  ·  %s  ·  %s range" % [cfg.unique_units[unit].name, defense.name, defense.attack.range], 15, Hud.AMBER)
+		_passthrough(column)
+		button.accessibility_name = _name(id)
+		_track(button, seat, id)
+	UI.button(sheet, "Random civilization", func(): _choose(seat, Civs.IDS.pick_random()), _shade.height)
 
 
-func show_result(result: int) -> void:
-	_open_panel(466)
-	var title := "Victory" if result == 0 else ("Draw" if result == -2 else "Defeat")
-	var detail := "The enemy Keep has fallen." if result == 0 else (
-		"Both Keeps have fallen." if result == -2 else "Your Keep has fallen.")
-	if launcher.arena.skirmish.world.beacon_victory:
-		detail = "You held all three Watch-Beacons." if result == 0 else "The enemy held all three Watch-Beacons."
-	_heading(title, detail)
-	_separator()
-	var actions := _row(_body, 9)
-	_button(actions, "Setup", launcher.show_setup)
-	_button(actions, "Play Again", launcher.start_match, true)
-	_position_panel()
+func _pick(seat: String) -> void:
+	_shade.reveal(_sheets[seat])
 
 
-func hide_menu() -> void:
-	_shade.hide()
-	if _panel:
-		_panel.hide()
-
-
-func _open_panel(width: int) -> void:
-	if _panel:
-		_shade.remove_child(_panel)
-		_panel.queue_free()
-	_groups.clear()
-	_summaries.clear()
-	_map_choices = null
-	_shade.show()
-	_panel = PanelContainer.new()
-	_panel_width = width
-	var style := _style(Hud.PANEL, Hud.GOLD, 10)
-	style.content_margin_left = 26
-	style.content_margin_right = 26
-	style.content_margin_top = 20
-	style.content_margin_bottom = 22
-	style.shadow_color = Color("#0b0d13a6")
-	style.shadow_size = 13
-	style.shadow_offset = Vector2(0, 6)
-	_panel.add_theme_stylebox_override("panel", style)
-	_shade.add_child(_panel)
-	_scroll = ScrollContainer.new()
-	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_scroll.follow_focus = true
-	_panel.add_child(_scroll)
-	_body = _column(_scroll, 14)
-	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-
-func _position_panel() -> void:
-	if not _panel:
-		return
-	var safe := Hud.safe_area(get_viewport(), get_window())
-	if _map_choices:
-		_map_choices.columns = 2
-	for button: Button in _body.find_children("*", "Button", true, false):
-		button.custom_minimum_size.y = maxf(button.get_meta("height", 56.0), Hud.touch_height(get_viewport(), get_window()))
-	var width := minf(_panel_width, safe.size.x - 28)
-	var height := minf(_body.get_combined_minimum_size().y + 42, safe.size.y - 28)
-	_panel.size = Vector2(width, height)
-	_panel.position = (safe.get_center() - _panel.size * 0.5).round()
-
-
-func _heading(title: String, detail := "") -> void:
-	var heading := _column(_body, 2)
-	_label(heading, title, 43, Hud.INK, Hud.TITLE_FONT)
-	if not detail.is_empty():
-		_label(heading, detail, 17, Hud.MUTED)
-
-
-func _separator() -> void:
-	var line := ColorRect.new()
-	line.color = Color("#d4af3762")
-	line.custom_minimum_size.y = 1.0
-	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_body.add_child(line)
-
-
-func _choice(parent: Container, title: String, group: String, value: Variant) -> void:
-	var button := _button(parent, title, _choose.bind(group, value))
+func _track(button: Button, group: String, value: Variant) -> void:
 	button.set_meta("value", value)
 	if not _groups.has(group):
 		_groups[group] = []
@@ -171,82 +126,75 @@ func _choice(parent: Container, title: String, group: String, value: Variant) ->
 
 
 func _choose(group: String, value: Variant) -> void:
-	if _settings[group] == value:
-		return
+	var changed: bool = _settings[group] != value
 	_settings[group] = value
-	_update_choices()
-	if group == "map":
+	if group in _sheets:
+		_shade.dismiss()
+	if group == "map" and changed:
 		launcher.preview_map()
+	_update()
 
 
-func _update_choices() -> void:
-	for seat in _summaries:
-		_summaries[seat].text = Civs.config(_settings[seat]).description
+func _update() -> void:
 	for group in _groups:
-		for button: Button in _groups[group]:
-			var active: bool = _settings[group] == button.get_meta("value")
-			button.add_theme_stylebox_override("normal", _style(
-				Color("#3c3025") if active else Color("#262e38"),
-				Hud.AMBER if active else Color("#9b875caa"), 5))
-			button.add_theme_color_override("font_color", Hud.AMBER if active else Hud.INK)
+		for btn: Button in _groups[group]:
+			var active: bool = btn.get_meta("value") == _settings[group]
+			btn.add_theme_stylebox_override("normal", UI.style(
+				Color("#463826") if active else Color("#1b2429ca"),
+				Hud.AMBER if active else Stage.BRASS, 6, 3))
+	for seat in _seats:
+		var btn: Button = _seats[seat]
+		for child in btn.get_children():
+			btn.remove_child(child)
+			child.queue_free()
+		var id: String = _settings[seat]
+		var skin := CivSkin.new(id)
+		var row := UI.row(btn, 2)
+		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		Stage.picture(row, skin.model(Civs.config(id).keep), Vector2(86, 90))
+		var identity := UI.column(row, 0)
+		identity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		identity.alignment = BoxContainer.ALIGNMENT_CENTER
+		var role := UI.row(identity, 4)
+		Stage.picture(role, skin.texture("crest"), Vector2(25, 28))
+		UI.label(role, "PLAYER" if seat == "player" else "RIVAL", 14, Hud.AMBER).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		UI.label(identity, _name(id), 22, Hud.INK, true)
+		btn.accessibility_name = seat + " · " + _name(id)
+		_passthrough(row)
+	_summary.text = "%s vs %s   ·   %s" % [_name(_settings.player), _name(_settings.opponent), Maps.NAMES[_settings.map]]
 
 
-func _button(parent: Container, caption: String, action: Callable, primary := false) -> Button:
-	var button := Button.new()
-	button.text = caption
-	button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	button.custom_minimum_size.y = 56
-	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	button.add_theme_font_override("font", Hud.UI_FONT)
-	button.add_theme_font_size_override("font_size", 17)
-	button.add_theme_color_override("font_color", Color("#211b11") if primary else Hud.INK)
-	button.add_theme_color_override("font_hover_color", Color("#211b11") if primary else Hud.INK)
-	button.add_theme_color_override("font_pressed_color", Color("#211b11"))
-	button.add_theme_stylebox_override("normal", _style(Hud.AMBER if primary else Color("#262e38"), Hud.GOLD, 5))
-	button.add_theme_stylebox_override("hover", _style(Color("#f5d99c") if primary else Color("#414449"), Hud.AMBER, 5))
-	button.add_theme_stylebox_override("pressed", _style(Hud.AMBER, Hud.AMBER, 5))
-	var focus := _style(Color.TRANSPARENT, Hud.AMBER, 5)
-	focus.set_border_width_all(2)
-	button.add_theme_stylebox_override("focus", focus)
-	if action.is_valid():
-		button.pressed.connect(Audio.play.bind("tap"))
-		button.pressed.connect(action)
-	parent.add_child(button)
-	return button
+static func _name(id: String) -> String:
+	return "Ottomans" if id == "ottomans" else Civs.config(id).name
 
 
-func _style(color: Color, border: Color, radius: int) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = color
-	style.border_color = border
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(radius)
-	style.content_margin_left = 10
-	style.content_margin_right = 10
-	return style
+static func _passthrough(control: Control) -> void:
+	control.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for child: Control in control.find_children("*", "Control", true, false):
+		child.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-func _label(parent: Container, caption: String, size: int, color: Color, font := Hud.UI_FONT) -> Label:
-	var label := Label.new()
-	label.text = caption
-	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	label.add_theme_font_override("font", font)
-	label.add_theme_font_size_override("font_size", size)
-	label.add_theme_color_override("font_color", color)
-	parent.add_child(label)
-	return label
+func quick_play() -> void:
+	launcher.settings.opponent = Civs.IDS.pick_random()
+	launcher.settings.map = Maps.NAMES.keys().pick_random()
+	launcher.start_match()
 
 
-func _row(parent: Container, gap: int) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", gap)
-	parent.add_child(row)
-	return row
+func show_result(result: int) -> void:
+	_open()
+	var title := "Victory" if result == 0 else ("Draw" if result == -2 else "Defeat")
+	var detail := "The enemy Keep has fallen." if result == 0 else (
+		"Both Keeps have fallen." if result == -2 else "Your Keep has fallen.")
+	if launcher.arena.skirmish.world.beacon_victory:
+		detail = "You held all three Watch-Beacons." if result == 0 else "The enemy held all three Watch-Beacons."
+	_shade.heading("WARGAME", "Battle result")
+	var content := Stage.section(_shade.body, title)
+	UI.label(content, detail, 20)
+	var actions := UI.row(_shade.footer)
+	for entry in [["Setup", launcher.show_setup], ["Play Again", launcher.start_match]]:
+		UI.button(actions, entry[0], entry[1], _shade.height, 0, entry[0] == "Play Again").size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 
-func _column(parent: Container, gap: int) -> VBoxContainer:
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", gap)
-	parent.add_child(column)
-	return column
+func hide_menu() -> void:
+	_shade.hide()

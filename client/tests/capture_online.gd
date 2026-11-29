@@ -48,6 +48,8 @@ func _capture() -> void:
 		return
 
 	lobbies._show_create()
+	if not await _save("create-room.png"):
+		return
 	lobbies._create_room("archipelago_river", "normal", 1)
 	if not await _until(func(): return lobbies._page == "ready", "ready room"):
 		return
@@ -100,7 +102,8 @@ func _capture() -> void:
 		return
 	match_view.open_menu("build")
 	match_view.arm_placement("house")
-	var build_point: Vector2 = match_view._world_point(Vector2(18, 17))
+	var build_point: Vector2 = match_view._world_point(Vector2(48, 60))
+	match_view.camera.frame(build_point, 32, true)
 	var screen: Vector2 = match_view.camera.unproject_position(match_view.map.ground_position(build_point))
 	for pressed: bool in [true, false]:
 		touch = InputEventScreenTouch.new()
@@ -115,7 +118,7 @@ func _capture() -> void:
 	for client in advertised:
 		client.leave()
 	guest.leave()
-	host.leave()
+	match_view.leave_requested.emit()
 	await create_timer(0.6).timeout
 	quit()
 
