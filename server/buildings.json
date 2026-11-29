@@ -4,17 +4,17 @@
       {
         "barracks": {
           "cost": {
-            "Metal": 15,
-            "Wood": 65
+            "Metal": 30,
+            "Wood": 120
           },
           "hp": 650,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "farm": {
           "cost": {
-            "Wood": 40
+            "Wood": 55
           },
           "hp": 250,
           "limit": 4,
@@ -23,7 +23,7 @@
         },
         "house": {
           "cost": {
-            "Wood": 30
+            "Wood": 40
           },
           "hp": 250,
           "limit": 50,
@@ -32,8 +32,8 @@
         },
         "shipyard": {
           "cost": {
-            "Metal": 20,
-            "Wood": 38
+            "Metal": 30,
+            "Wood": 71
           },
           "hp": 550,
           "limit": 999,
@@ -42,21 +42,24 @@
         },
         "shooting_range": {
           "cost": {
-            "Wood": 65
+            "Metal": 20,
+            "Wood": 120
           },
           "hp": 520,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "storage": {
           "cost": {
-            "Wood": 41
+            "Metal": 35,
+            "Wood": 105
           },
-          "hp": 450,
+          "hp": 850,
           "limit": 999,
           "pop": 0,
-          "radius": 1
+          "radius": 1,
+          "territory": true
         },
         "wooden_wall_corner": {
           "cost": {
@@ -114,17 +117,17 @@
       {
         "barracks": {
           "cost": {
-            "Metal": 15,
-            "Wood": 65
+            "Metal": 30,
+            "Wood": 120
           },
           "hp": 650,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "farm": {
           "cost": {
-            "Wood": 40
+            "Wood": 55
           },
           "hp": 250,
           "limit": 4,
@@ -133,7 +136,7 @@
         },
         "house": {
           "cost": {
-            "Wood": 30
+            "Wood": 40
           },
           "hp": 250,
           "limit": 50,
@@ -164,8 +167,8 @@
         },
         "market": {
           "cost": {
-            "Gold": 20,
-            "Wood": 65
+            "Gold": 35,
+            "Wood": 110
           },
           "hp": 450,
           "limit": 999,
@@ -174,8 +177,8 @@
         },
         "shipyard": {
           "cost": {
-            "Metal": 20,
-            "Wood": 38
+            "Metal": 30,
+            "Wood": 71
           },
           "hp": 550,
           "limit": 999,
@@ -184,32 +187,33 @@
         },
         "shooting_range": {
           "cost": {
-            "Wood": 65
+            "Metal": 20,
+            "Wood": 120
           },
           "hp": 520,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "siege_workshop": {
           "cost": {
-            "Metal": 30,
-            "Wood": 80
+            "Metal": 65,
+            "Wood": 160
           },
           "hp": 720,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "stable": {
           "cost": {
-            "Gold": 15,
-            "Wood": 65
+            "Gold": 45,
+            "Wood": 130
           },
           "hp": 600,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "stone_wall_corner": {
           "cost": {
@@ -265,12 +269,14 @@
         },
         "storage": {
           "cost": {
-            "Wood": 41
+            "Metal": 35,
+            "Wood": 105
           },
-          "hp": 450,
+          "hp": 850,
           "limit": 999,
           "pop": 0,
-          "radius": 1
+          "radius": 1,
+          "territory": true
         },
         "wooden_wall_corner": {
           "cost": {
@@ -328,17 +334,17 @@
       {
         "barracks": {
           "cost": {
-            "Metal": 15,
-            "Wood": 65
+            "Metal": 30,
+            "Wood": 120
           },
           "hp": 650,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "farm": {
           "cost": {
-            "Wood": 40
+            "Wood": 55
           },
           "hp": 250,
           "limit": 4,
@@ -347,7 +353,7 @@
         },
         "house": {
           "cost": {
-            "Wood": 30
+            "Wood": 40
           },
           "hp": 250,
           "limit": 50,
@@ -378,8 +384,8 @@
         },
         "market": {
           "cost": {
-            "Gold": 20,
-            "Wood": 65
+            "Gold": 35,
+            "Wood": 110
           },
           "hp": 450,
           "limit": 999,
@@ -388,8 +394,8 @@
         },
         "shipyard": {
           "cost": {
-            "Metal": 20,
-            "Wood": 38
+            "Metal": 30,
+            "Wood": 71
           },
           "hp": 550,
           "limit": 999,
@@ -398,32 +404,33 @@
         },
         "shooting_range": {
           "cost": {
-            "Wood": 65
+            "Metal": 20,
+            "Wood": 120
           },
           "hp": 520,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "siege_workshop": {
           "cost": {
-            "Metal": 30,
-            "Wood": 80
+            "Metal": 65,
+            "Wood": 160
           },
           "hp": 720,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "stable": {
           "cost": {
-            "Gold": 15,
-            "Wood": 65
+            "Gold": 45,
+            "Wood": 130
           },
           "hp": 600,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "stone_wall_corner": {
           "cost": {
@@ -479,12 +486,14 @@
         },
         "storage": {
           "cost": {
-            "Wood": 41
+            "Metal": 35,
+            "Wood": 105
           },
-          "hp": 450,
+          "hp": 850,
           "limit": 999,
           "pop": 0,
-          "radius": 1
+          "radius": 1,
+          "territory": true
         },
         "wooden_wall_corner": {
           "cost": {
@@ -544,17 +553,17 @@
       {
         "barracks": {
           "cost": {
-            "Metal": 15,
-            "Wood": 65
+            "Metal": 30,
+            "Wood": 120
           },
           "hp": 650,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "farm": {
           "cost": {
-            "Wood": 40
+            "Wood": 55
           },
           "hp": 250,
           "limit": 4,
@@ -563,7 +572,7 @@
         },
         "house": {
           "cost": {
-            "Wood": 30
+            "Wood": 40
           },
           "hp": 250,
           "limit": 50,
@@ -572,8 +581,8 @@
         },
         "shipyard": {
           "cost": {
-            "Metal": 20,
-            "Wood": 50
+            "Metal": 30,
+            "Wood": 95
           },
           "hp": 550,
           "limit": 999,
@@ -582,21 +591,24 @@
         },
         "shooting_range": {
           "cost": {
-            "Wood": 65
+            "Metal": 20,
+            "Wood": 120
           },
           "hp": 520,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "storage": {
           "cost": {
-            "Wood": 55
+            "Metal": 35,
+            "Wood": 140
           },
-          "hp": 450,
+          "hp": 850,
           "limit": 999,
           "pop": 0,
-          "radius": 1
+          "radius": 1,
+          "territory": true
         },
         "wooden_wall_corner": {
           "cost": {
@@ -654,17 +666,17 @@
       {
         "barracks": {
           "cost": {
-            "Metal": 15,
-            "Wood": 65
+            "Metal": 30,
+            "Wood": 120
           },
           "hp": 650,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "farm": {
           "cost": {
-            "Wood": 40
+            "Wood": 55
           },
           "hp": 250,
           "limit": 4,
@@ -673,7 +685,7 @@
         },
         "house": {
           "cost": {
-            "Wood": 30
+            "Wood": 40
           },
           "hp": 250,
           "limit": 50,
@@ -682,8 +694,8 @@
         },
         "market": {
           "cost": {
-            "Gold": 20,
-            "Wood": 65
+            "Gold": 35,
+            "Wood": 110
           },
           "hp": 450,
           "limit": 999,
@@ -692,8 +704,8 @@
         },
         "shipyard": {
           "cost": {
-            "Metal": 20,
-            "Wood": 50
+            "Metal": 30,
+            "Wood": 95
           },
           "hp": 550,
           "limit": 999,
@@ -702,32 +714,33 @@
         },
         "shooting_range": {
           "cost": {
-            "Wood": 65
+            "Metal": 20,
+            "Wood": 120
           },
           "hp": 520,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "siege_workshop": {
           "cost": {
-            "Metal": 30,
-            "Wood": 64
+            "Metal": 65,
+            "Wood": 128
           },
           "hp": 720,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "stable": {
           "cost": {
-            "Gold": 15,
-            "Wood": 65
+            "Gold": 45,
+            "Wood": 130
           },
           "hp": 600,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "stone_wall_corner": {
           "cost": {
@@ -783,12 +796,14 @@
         },
         "storage": {
           "cost": {
-            "Wood": 55
+            "Metal": 35,
+            "Wood": 140
           },
-          "hp": 450,
+          "hp": 850,
           "limit": 999,
           "pop": 0,
-          "radius": 1
+          "radius": 1,
+          "territory": true
         },
         "wooden_wall_corner": {
           "cost": {
@@ -846,17 +861,17 @@
       {
         "barracks": {
           "cost": {
-            "Metal": 15,
-            "Wood": 65
+            "Metal": 30,
+            "Wood": 120
           },
           "hp": 650,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "farm": {
           "cost": {
-            "Wood": 40
+            "Wood": 55
           },
           "hp": 250,
           "limit": 4,
@@ -865,7 +880,7 @@
         },
         "house": {
           "cost": {
-            "Wood": 30
+            "Wood": 40
           },
           "hp": 250,
           "limit": 50,
@@ -874,8 +889,8 @@
         },
         "market": {
           "cost": {
-            "Gold": 20,
-            "Wood": 65
+            "Gold": 35,
+            "Wood": 110
           },
           "hp": 450,
           "limit": 999,
@@ -909,8 +924,8 @@
         },
         "shipyard": {
           "cost": {
-            "Metal": 20,
-            "Wood": 50
+            "Metal": 30,
+            "Wood": 95
           },
           "hp": 550,
           "limit": 999,
@@ -919,32 +934,33 @@
         },
         "shooting_range": {
           "cost": {
-            "Wood": 65
+            "Metal": 20,
+            "Wood": 120
           },
           "hp": 520,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "siege_workshop": {
           "cost": {
-            "Metal": 30,
-            "Wood": 64
+            "Metal": 65,
+            "Wood": 128
           },
           "hp": 720,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "stable": {
           "cost": {
-            "Gold": 15,
-            "Wood": 65
+            "Gold": 45,
+            "Wood": 130
           },
           "hp": 600,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "stone_wall_corner": {
           "cost": {
@@ -1000,12 +1016,14 @@
         },
         "storage": {
           "cost": {
-            "Wood": 55
+            "Metal": 35,
+            "Wood": 140
           },
-          "hp": 450,
+          "hp": 850,
           "limit": 999,
           "pop": 0,
-          "radius": 1
+          "radius": 1,
+          "territory": true
         },
         "wooden_wall_corner": {
           "cost": {
@@ -1065,17 +1083,17 @@
       {
         "barracks": {
           "cost": {
-            "Metal": 15,
-            "Wood": 65
+            "Metal": 30,
+            "Wood": 120
           },
           "hp": 650,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "farm": {
           "cost": {
-            "Wood": 28
+            "Wood": 39
           },
           "hp": 250,
           "limit": 4,
@@ -1084,7 +1102,7 @@
         },
         "house": {
           "cost": {
-            "Wood": 30
+            "Wood": 40
           },
           "hp": 250,
           "limit": 50,
@@ -1093,8 +1111,8 @@
         },
         "shipyard": {
           "cost": {
-            "Metal": 20,
-            "Wood": 50
+            "Metal": 30,
+            "Wood": 95
           },
           "hp": 550,
           "limit": 999,
@@ -1103,21 +1121,24 @@
         },
         "shooting_range": {
           "cost": {
-            "Wood": 65
+            "Metal": 20,
+            "Wood": 120
           },
           "hp": 520,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "storage": {
           "cost": {
-            "Wood": 55
+            "Metal": 35,
+            "Wood": 140
           },
-          "hp": 450,
+          "hp": 850,
           "limit": 999,
           "pop": 0,
-          "radius": 1
+          "radius": 1,
+          "territory": true
         },
         "wooden_wall_corner": {
           "cost": {
@@ -1175,17 +1196,17 @@
       {
         "barracks": {
           "cost": {
-            "Metal": 15,
-            "Wood": 65
+            "Metal": 30,
+            "Wood": 120
           },
           "hp": 650,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "farm": {
           "cost": {
-            "Wood": 28
+            "Wood": 39
           },
           "hp": 250,
           "limit": 4,
@@ -1194,7 +1215,7 @@
         },
         "house": {
           "cost": {
-            "Wood": 30
+            "Wood": 40
           },
           "hp": 250,
           "limit": 50,
@@ -1203,8 +1224,8 @@
         },
         "market": {
           "cost": {
-            "Gold": 20,
-            "Wood": 65
+            "Gold": 35,
+            "Wood": 110
           },
           "hp": 450,
           "limit": 999,
@@ -1213,8 +1234,8 @@
         },
         "shipyard": {
           "cost": {
-            "Metal": 20,
-            "Wood": 50
+            "Metal": 30,
+            "Wood": 95
           },
           "hp": 550,
           "limit": 999,
@@ -1223,32 +1244,33 @@
         },
         "shooting_range": {
           "cost": {
-            "Wood": 65
+            "Metal": 20,
+            "Wood": 120
           },
           "hp": 520,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "siege_workshop": {
           "cost": {
-            "Metal": 30,
-            "Wood": 80
+            "Metal": 65,
+            "Wood": 160
           },
           "hp": 720,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "stable": {
           "cost": {
-            "Gold": 15,
-            "Wood": 65
+            "Gold": 45,
+            "Wood": 130
           },
           "hp": 600,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "stone_wall_corner": {
           "cost": {
@@ -1304,12 +1326,14 @@
         },
         "storage": {
           "cost": {
-            "Wood": 55
+            "Metal": 35,
+            "Wood": 140
           },
-          "hp": 450,
+          "hp": 850,
           "limit": 999,
           "pop": 0,
-          "radius": 1
+          "radius": 1,
+          "territory": true
         },
         "teuton_tower": {
           "attack": {
@@ -1388,17 +1412,17 @@
       {
         "barracks": {
           "cost": {
-            "Metal": 15,
-            "Wood": 65
+            "Metal": 30,
+            "Wood": 120
           },
           "hp": 650,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "farm": {
           "cost": {
-            "Wood": 28
+            "Wood": 39
           },
           "hp": 250,
           "limit": 4,
@@ -1407,7 +1431,7 @@
         },
         "house": {
           "cost": {
-            "Wood": 30
+            "Wood": 40
           },
           "hp": 250,
           "limit": 50,
@@ -1416,8 +1440,8 @@
         },
         "market": {
           "cost": {
-            "Gold": 20,
-            "Wood": 65
+            "Gold": 35,
+            "Wood": 110
           },
           "hp": 450,
           "limit": 999,
@@ -1426,8 +1450,8 @@
         },
         "shipyard": {
           "cost": {
-            "Metal": 20,
-            "Wood": 50
+            "Metal": 30,
+            "Wood": 95
           },
           "hp": 550,
           "limit": 999,
@@ -1436,32 +1460,33 @@
         },
         "shooting_range": {
           "cost": {
-            "Wood": 65
+            "Metal": 20,
+            "Wood": 120
           },
           "hp": 520,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "siege_workshop": {
           "cost": {
-            "Metal": 30,
-            "Wood": 80
+            "Metal": 65,
+            "Wood": 160
           },
           "hp": 720,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "stable": {
           "cost": {
-            "Gold": 15,
-            "Wood": 65
+            "Gold": 45,
+            "Wood": 130
           },
           "hp": 600,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "stone_wall_corner": {
           "cost": {
@@ -1517,12 +1542,14 @@
         },
         "storage": {
           "cost": {
-            "Wood": 55
+            "Metal": 35,
+            "Wood": 140
           },
-          "hp": 450,
+          "hp": 850,
           "limit": 999,
           "pop": 0,
-          "radius": 1
+          "radius": 1,
+          "territory": true
         },
         "teuton_tower": {
           "attack": {
@@ -1603,17 +1630,17 @@
       {
         "barracks": {
           "cost": {
-            "Metal": 15,
-            "Wood": 65
+            "Metal": 30,
+            "Wood": 120
           },
           "hp": 650,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "farm": {
           "cost": {
-            "Wood": 40
+            "Wood": 55
           },
           "hp": 250,
           "limit": 4,
@@ -1622,7 +1649,7 @@
         },
         "house": {
           "cost": {
-            "Wood": 30
+            "Wood": 40
           },
           "hp": 250,
           "limit": 50,
@@ -1631,8 +1658,8 @@
         },
         "shipyard": {
           "cost": {
-            "Metal": 20,
-            "Wood": 38
+            "Metal": 30,
+            "Wood": 71
           },
           "hp": 550,
           "limit": 999,
@@ -1641,21 +1668,24 @@
         },
         "shooting_range": {
           "cost": {
-            "Wood": 65
+            "Metal": 20,
+            "Wood": 120
           },
           "hp": 520,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "storage": {
           "cost": {
-            "Wood": 55
+            "Metal": 35,
+            "Wood": 140
           },
-          "hp": 450,
+          "hp": 850,
           "limit": 999,
           "pop": 0,
-          "radius": 1
+          "radius": 1,
+          "territory": true
         },
         "viking_tower": {
           "attack": {
@@ -1735,17 +1765,17 @@
       {
         "barracks": {
           "cost": {
-            "Metal": 15,
-            "Wood": 65
+            "Metal": 30,
+            "Wood": 120
           },
           "hp": 650,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "farm": {
           "cost": {
-            "Wood": 40
+            "Wood": 55
           },
           "hp": 250,
           "limit": 4,
@@ -1754,7 +1784,7 @@
         },
         "house": {
           "cost": {
-            "Wood": 30
+            "Wood": 40
           },
           "hp": 250,
           "limit": 50,
@@ -1763,8 +1793,8 @@
         },
         "market": {
           "cost": {
-            "Gold": 20,
-            "Wood": 65
+            "Gold": 35,
+            "Wood": 110
           },
           "hp": 450,
           "limit": 999,
@@ -1773,8 +1803,8 @@
         },
         "shipyard": {
           "cost": {
-            "Metal": 20,
-            "Wood": 38
+            "Metal": 30,
+            "Wood": 71
           },
           "hp": 550,
           "limit": 999,
@@ -1783,32 +1813,33 @@
         },
         "shooting_range": {
           "cost": {
-            "Wood": 65
+            "Metal": 20,
+            "Wood": 120
           },
           "hp": 520,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "siege_workshop": {
           "cost": {
-            "Metal": 30,
-            "Wood": 80
+            "Metal": 65,
+            "Wood": 160
           },
           "hp": 720,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "stable": {
           "cost": {
-            "Gold": 15,
-            "Wood": 65
+            "Gold": 45,
+            "Wood": 130
           },
           "hp": 600,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "stone_wall_corner": {
           "cost": {
@@ -1848,12 +1879,14 @@
         },
         "storage": {
           "cost": {
-            "Wood": 55
+            "Metal": 35,
+            "Wood": 140
           },
-          "hp": 450,
+          "hp": 850,
           "limit": 999,
           "pop": 0,
-          "radius": 1
+          "radius": 1,
+          "territory": true
         },
         "viking_tower": {
           "attack": {
@@ -1933,17 +1966,17 @@
       {
         "barracks": {
           "cost": {
-            "Metal": 15,
-            "Wood": 65
+            "Metal": 30,
+            "Wood": 120
           },
           "hp": 650,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "farm": {
           "cost": {
-            "Wood": 40
+            "Wood": 55
           },
           "hp": 250,
           "limit": 4,
@@ -1952,7 +1985,7 @@
         },
         "house": {
           "cost": {
-            "Wood": 30
+            "Wood": 40
           },
           "hp": 250,
           "limit": 50,
@@ -1961,8 +1994,8 @@
         },
         "market": {
           "cost": {
-            "Gold": 20,
-            "Wood": 65
+            "Gold": 35,
+            "Wood": 110
           },
           "hp": 450,
           "limit": 999,
@@ -1971,8 +2004,8 @@
         },
         "shipyard": {
           "cost": {
-            "Metal": 20,
-            "Wood": 38
+            "Metal": 30,
+            "Wood": 71
           },
           "hp": 550,
           "limit": 999,
@@ -1981,32 +2014,33 @@
         },
         "shooting_range": {
           "cost": {
-            "Wood": 65
+            "Metal": 20,
+            "Wood": 120
           },
           "hp": 520,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "siege_workshop": {
           "cost": {
-            "Metal": 30,
-            "Wood": 80
+            "Metal": 65,
+            "Wood": 160
           },
           "hp": 720,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "stable": {
           "cost": {
-            "Gold": 15,
-            "Wood": 65
+            "Gold": 45,
+            "Wood": 130
           },
           "hp": 600,
           "limit": 999,
           "pop": 0,
-          "radius": 2
+          "radius": 1
         },
         "stone_wall_corner": {
           "cost": {
@@ -2046,12 +2080,14 @@
         },
         "storage": {
           "cost": {
-            "Wood": 55
+            "Metal": 35,
+            "Wood": 140
           },
-          "hp": 450,
+          "hp": 850,
           "limit": 999,
           "pop": 0,
-          "radius": 1
+          "radius": 1,
+          "territory": true
         },
         "viking_tower": {
           "attack": {
@@ -2129,6 +2165,13 @@
         }
       }
     ]
+  },
+  "terrain": {
+    "archipelago_river": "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",
+    "citadel_of_the_sun": "eJzt3Mty6yAMBmAvOlk3MzmLLPr+r3kmJXbAXCSEfiN0jlbthNp8le1gbl9fdNxmB6OOcMX3HpMtQ3Wvx9WUEcG9HCOeCxhk/VsiMKUbwSaUODBKH0JkyDQISodiEJFilCVcg5oitnA0Kgx9QBE0TqEYUEOsGZMQjIsUb8sAxUY2DkmbskY63hRRUmyl4y0RJMWiQyAhGLMcvw/jHopZR6eEYMx0hC9IpsQyg0FhOmYrfoMlMZ6OEO2k0I7Z9Y+CkqyQjhDNpDQds2uehaT/xaJDIrHp6JdYdXRKzN3mcXT0t1hmvIIrse7gSuw7eJIVHCyJF8gaDlqyioOSIBzPEOrHbUkg+UBBWhLIdQWD1HuKMDcIElKWgG50HKQmETn+kPETgi4okqglZDYklwgvrLmQksQLRHqnT4bkEsQja9u2e/TU2sLvunGGABzbFmr+efxuCMpJog/ZHWeItiSDKB//U+fkCxEiQSYk+t+n3+z6kiQlQEfpI92TASHNe0FdEkGUryzintaWRNeWLoR8NilLEojicRn1VE8JLCGMMopnPFIyAslbSJxKWoRkjb2pEPlBCu1WVh0hN8kwRNgEVwtFSEa5lKcJeb07vVtVyWtU6W+eachPvocGZKf8pNF88zMKCZQGJKOgIArfhwTkJAFAvlUy8oo2JKWYvbTelTsUceVKluensElI5b+c5eV0GRqDtKLSj9V8RHfFVRA4BQMpt6JONX+oUjRav3nUWraJ4/F41V2JotKMz6PRRD/qHJVRkFwPiYrEZdQg+u/sZIFTiVEIrheF+jwrMACBdQcRkkpvkQoE0dPY+gzW0wjp+61/Au37xUmyYQVkbzxmfCT8FEMwIz23GzAl80asMGOI99NgKHwMETWqex4MVT/HJcPTIdReaIuhNmOAetP4P4VDDHEzO8jPfC1ZSqZCrp0LiHtq1aeZLgepOPzM+3UzE9vP3Ph1JF7WXfxDC2HWkHhZLeZl/V7Xikq7lI6VoaaT4mXVsZd14F5W5ov3SrBFae/54GcXDj/7ovjZqcbP3kF+dnPys7+WYUmng6ZMc3QyjEpkWzU2/2ahfRrNJUW8c6axpGC3ZV1ld1lSss5+vzRl12iD9oPSp+cxeJRDo6pgnZfP4EoW2KWcT7G+b3wXxfZO/p2UlFMXJWU6jy9lCCi5pxySw44wpJSSavA4owwNy3hwKvkXulS9Gw==",
+    "frostfjord_crossing": "eJztnNtugzAQRF8inkFK+v+f2pAE8GXXXpsde40YVWrVNDM+XQJrLn48bg2nydeImVNCGsNtEplyBMHoR0octVn0Mwsc1VgAmcWW51kQkXWep1AAkfWW9SiIzJOeNSiIyPOetC8UI47U8YxsG3D4mZm/nF0V2J7BKMkUeM6czpIgMtOGC6WMcT1GdSbryRt61nUkfGY+Mb9thxgZz926nISJlAaKUeQUCZYykNJACUspxte6BCWOLM/Lo1RQcChCjtrAJElNNXgUCciJPB7lDAZFAuVIoJzDWOJqZznUExXK8TPOgeiVYyMJUTQwwv8Quh5EpJJpYNuCI4jUMvU3riYcHgmGIwmiF+mQKJpKC6LJsZNocohB1CKPXNUiC7cs3YIsHxLIxkpxQEEWlcPg4ZYqCBZkUeVIFgQMoqmCw7ppkExBBgJJF+QGaa7rgAz9GXl99fl5/nP0jOS9up0AXN/qepgAWUn2Uccgz+PV2Ts1ag9kmYnhU7pBcApAZCSzQRBf6+jKQQxqlpEMAjJPz++B4zntP32+tt/No4CQB0b3aGgdYxNJ4oH0HqFUVNc1JAh1Vsh2p8UpV5Le4xOL+pQMWZLLfNwFe+DeQwxFd0jMZNEyCd3scXNFwyRk38rP3u2SkC14YvJudt8Vgmy91mdmToCYrUk4sdoa+W1+7ja+Xgu8fus68kgxiGiWuMrUpHBx91ylINZIlsuAbCrjuEHw+u18vZ2TO/Lvruun947NOkhwOAzq4J4DtnQkCUX1JxzIunVZOze3i2606IL8OGyicB1jxPH+BL0c9R53pMSFqw3E7bXskojvGpgMn8ReJb/T6XiPRZDK+1EGA2EKssoeSMWWZVE9bxDS1CVvEIo5woskvUfLK32x6jEFl616D5eXfCpiG+R1g/SX2ye9KkFM9FoXBNlPOlC3OB3aXjUL8vKnfgzEMVmf533olkDeKgPxJocWQA7l7gQcp2XM3Zw5zgXqkkar91iTkj9gZZtDPju0zpEkgW9YuqYsyYQG0W7dOJLJI1GN3HKbkEw+CODJJH1b+nCCJdF/fm8JSsItWQKKhD35xpYEFQl5cLYVCeSpY54DRgJ5DjzFASIhnsxXX2EgA4JZYUDjPxSbJvpGUKJGUQTricSR5zAgC4qI1kVRJMksVoNeqYZIrOVIYUz4tYOoyAoKxDJIpas5kZH6GIUsltfX2lHGWvHsMmvQpWwHWxUwbRtZZ/625zqNAluxhBjATIRnExKEbxEGMLI1BjKzMQYysjEGMrItBTazLQU4sykFOrIhRIvINgT9M2/p6h+i0RAW",
+    "three_beacons": "eJzt3MtugzAQBVAWVddYav//V1samphge+bOAzyW77aNLyc8BBH2xwc7n9eHv3EdIxwwNyoMLXcj9tysWPPcZlFv+V/SI+c/XGWRCxIjYo+jAtn+KsjHAhJEgqLHlgIgDAgnjRHlLsRRo7ZwFU6IHKOh8BDeCggjYlyoACyo43IF2wIzrlc8LWxKv4p/CmEJwfi3kBSKcbdhD0VpOvphbBE/CPTF2CKi9MfYAlP6ZGyBKP0ytrApfTMS+56ye0di7ZQIjMTYKUEcidopYRipKYmzOx6pURyfw73GLUpcf0/wG/nC08P14fJd4np6eA9+3WnuO3gmiXa5OuYlie14SaI7npLwjv3aNYDjTzKEw+AS/22XCXlIdB/vB6LNhPQGmZmZmZmZmZnpMMPcIQ1zszfMfeswt+C1p4lwvMKTUdSnJcaTX5RfnCjJV5zfztqOr0CSJuVXEulcKV/AHpLzeV/4195zPO/TaefdvHlIqIvB3dsHZFJ6TGHbo1JSaZtjSsoZBhLwXrmeYSBpGMjMzMwML3EeQomMAtG+jELdngPROnSSfiDKNwE7geyv0CkkfUCeb2cGh2Tvy8oHYRU5D5+/wexb5Dy88zvlax7z0bMav7f8l2wSlLPjPPHCrm1Z0nKeDOFjKU8gsek6M/wsnlN6Kg4XS3W+mEnRUmG8MEaa1gQ+gxLG5FObCxk1EVE5Pn9qs5JDznLVUeCJ80IMZ9qx6mtCHcLvjjkTXCwRL86GFQJz82UUzSJzQCG0WoLk+NKtlsftk6z6AFLeC+BFuzwYO0XhkKx55cLYKWzLsUO0fhfRRTDIJXe4xy7pYKxT1FQQS+5wVkEycxBl1SbymGKvS0U68qKWo91W7KFXD0EOX8KCOFp9pxbOGijI0UucLXkZx1EtXN+GhRkcSsMicFQaV0xRqSM/VrFIdkilcUUUjTL6syWM2FFoXPXrTfIpb08RWS3sOBVyFYwq1jD5D1aaHQIUggxs6PV4MIscuMRzbBUEa3MdXOdAurzH10G4TfIC352O9ShGBy2eJWoFYnGrMFIwmhwhRlvPK3ODGG03v9Ci9UpEtdQYYrKNomY7iPzzP5p4czk=",
+    "twin_castles": "eJzV3Mty5CAMBdAsuljjqiwm//+jM5PEWJiXJO5tsJb9AE4L3Bhjv16GCFlYvrlThDJWN8kaFcKTJO3mP0jSbHhM8QTKECElqxvbiR7i+I6Msrq5zWjn4BCxv0SBuElWt7gaNUZhEJRdJTdHi3BJ9oboGDtLpGPM2BciHBrGthK7479kV4jNcaZkddOzuBKid+yYEp8DAalNiSbmDD7HKWEwfBivYzIlI4a5aLdjCqJh2MoOJ8TsmJGklsZqeCgTDj+kz7hhWl/GOdwSyaiWmlMKQsU455iCDM8Tsi7WHFSS6If4JGNHsrSaf5NMO1wQda1Nyi1Z0x3LKTHUWkiqhwOE47AvQ6QG6Yq/mny2X7weM8iMwyEx/nwyBZU3RK7mHGaJKSGiya3XcRDjMEH056vmBEEUGC0SR0L6VUccxNS5kAk5Lgnsh1kJiTiIXgJ2pJTgIEoJHHJgIdqUYIf6b81gSPzUBtTx+xviitRDsAkhQLQSsONf1VCIWgJ3rIPAqjxrxkLSIbh16Ar4Q+9v4CG9YzDPgYb0U0J0HN8lQ0tsS5iOAzhrPKMpYToYkJaE6qBA6hKugwOpSYDncNUglV5KyA4WpJCwHTTIz6QhZOvLTAcTIiVPhmQSuuNgHhLFtOtNEFbhSRLwM6F7cH8ouVLOTQgZcrwR4in/S/1J6JL/oCb7d76uGJf/EMhQJK5dzDRzHP7ia5xS9DYIILqij49ztvXxsbaZhqh60gJRjKpBtVVIyJ+00vVHO642DJmRz1hIHqWqDpKeaFvU6NrxUyTyv3386X0d5+bNN/y3kyPbKbK6MRORnZI8OSVpWzA5JfSfKD/bpUnouRb7tKlzeTYku+pDTAlvSfksXy7SEcc7GVJfNuXURF14aCxkM2qKAV/qVfrdQRvvVEjnYg+hLh6kfvmNlBIipHVBlCPhQfqXqB8D6W0aoKSEBOnvR2FIOBDNDiEChNBdNTud0Pvn4BClgwEBbw3SbgYE14vffmvYnomsl7IhunW8yg9c2B2I0I3EWgdeckLAW8q1u+PBe9lhEoMDLEl3XYBuhLFDUHeuiPvI3uxA5kTemTQtEfc5KR24HXXZFfC58qLHgZJkN1vOSGJ2/5zBAZkIXxumL4irwJzhue94RiIHpsyJscR4U9jvzZ+E5D0h614/mphFlyH6p/thCU5J0aNDQZEfaVgKxdQzTCYZckm2EyWlTIb7uShOSGtgaihRlDHfp3KIWdI+TqoolZ43+9Sg4EpJ93BfND5/jaHwQsZ/v5W3SwqQ8XL1rWic1ZWUImMgiC0l6b/cWRmF4YB481GnoBh2yJzjRsExXuZBMtGx8jrhT2mzQSAOTgSLZGOHCTI9QKhx/kepHPsmxJCSvfOhf3LCeGKyOlQpifs7NCmJT3CMJdlcdXVje5EgNcltyr26rf1oSu5nDqsbOopwSeIdIU+qV7dzHEFSqueij2A0HqIZHsd4FYtr4R6r22eIou1GxF+iV9bQ"
   },
   "upgrades": {
     "1": {

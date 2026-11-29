@@ -21,7 +21,12 @@ func _height_at(point: Vector2) -> float:
 	var ridge := 4.55 * (1.0 - smoothstep(0.27, 1.0, Vector2(point.x / 28.0, (point.y + 21) / 12.0).length()))
 	var ruins := 2.1 * (1.0 - smoothstep(0.37, 1.0, Vector2(point.x / 15.0, point.y / 10.5).length()))
 	var rolls := 0.4 * (1.0 + cos(point.x * 0.24 - point.y * 0.17))
-	return base + (ridge + ruins + rolls) * smoothstep(0.4, 1.13, base)
+	var terrace := 0.0
+	var world_point := point * MAP_SCALE
+	for site: Vector2 in Sites.EXPANSIONS["three_beacons"]:
+		var distance := minf(site.distance_to(world_point), site.distance_to(-world_point))
+		terrace = maxf(terrace, 0.68 * (1.0 - smoothstep(5.0, 11.0, distance)))
+	return base + (ridge + ruins + rolls + terrace) * smoothstep(0.4, 1.13, base)
 
 
 func walkable(cell: Vector2i, naval: bool, placement: bool) -> bool:

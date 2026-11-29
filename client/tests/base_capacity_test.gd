@@ -1,8 +1,11 @@
 extends SceneTree
 
 const Launcher := preload("res://game/launcher.gd")
+const Catalog := preload("res://data/roster.gd")
+const Civs := preload("res://data/civilizations.gd")
 const Actor := preload("res://sim/actor.gd")
 const Grid := preload("res://sim/grid.gd")
+const Sites := preload("res://sim/strategic_sites.gd")
 const Setup := preload("res://sim/skirmish_setup.gd")
 const World := preload("res://sim/world.gd")
 const PERIMETER := 16
@@ -21,11 +24,13 @@ func _initialize() -> void:
 		var world := World.new(map.walkable, map.tower_ramp)
 		Setup.seed(world, id, ["teutons", "vikings"], 1)
 		_check_expansions(world, id)
+		_check_walls_and_towers(map, id)
 		var home := Setup.keep_position(id, 0)
 		var enemy := Setup.keep_position(id, 1)
 		_check(home.distance_to(enemy) >= 110.0, id + " Keeps are too close.")
 		for faction in 2:
 			_build_base(world, id, faction)
+			_check_coast_and_outpost(world, id, faction)
 		for faction in 2:
 			var worker := _find(world, "peasant", faction)
 			var other_home := Vector2i(Setup.keep_position(id, 1 - faction))
@@ -45,20 +50,78 @@ func _initialize() -> void:
 
 
 func _check_expansions(world: World, id: String) -> void:
-	var nodes := [{}, {}]
-	for actor: Actor in world.actors.values():
-		if actor.faction >= 0 or actor.supply != (1000 if actor.resource == "Wood" else 1800):
+	for faction in 2:
+		var home := Setup.keep_position(id, faction)
+		var worker := _find(world, "peasant", faction)
+		var home_supply := 0
+		for actor: Actor in world.actors.values():
+			if actor.faction < 0 and actor.resource in ["Wood", "Gold", "Metal"] and actor.position.distance_to(home) <= 16:
+				home_supply += actor.supply
+		_check(home_supply > 0 and home_supply <= 1800, id + " has an oversized starter economy.")
+		for center in Sites.expansions(id, 1 if faction == 0 else -1):
+			var supply := 0
+			var resources := {}
+			for actor: Actor in world.actors.values():
+				if actor.supply < 1600 or actor.resource not in ["Wood", "Gold", "Metal"] or actor.position.distance_to(center) > 11:
+					continue
+				supply += actor.supply
+				resources[actor.resource] = true
+				var route := world.grid.path(worker, actor.position, actor.radius() + 1.0)
+				_check(not route.is_empty(), "%s has an unreachable expansion at %s." % [id, actor.position])
+			_check(resources.size() == 3 and supply > home_supply, "%s lacks rich deposits around %s." % [id, center])
+
+
+func _check_coast_and_outpost(world: World, id: String, faction: int) -> void:
+	var home := Setup.keep_position(id, faction)
+	var shipyard := false
+	for z in range(Grid.BOUNDS.position.y, Grid.BOUNDS.end.y):
+		for x in range(Grid.BOUNDS.position.x, Grid.BOUNDS.end.x):
+			var cell := Vector2i(x, z)
+			if Vector2(cell).distance_to(home) <= 25 or not world.grid.traversable(cell, true, true):
+				continue
+			if world.build(faction, "shipyard", cell, cell):
+				shipyard = true
+				break
+		if shipyard:
+			break
+	_check(shipyard, id + " has no buildable coast outside the former Keep leash.")
+	var direction := 1 if faction == 0 else -1
+	var anchor := Vector2i(8 * -direction, 0)
+	for center in Sites.expansions(id, direction):
+		if center.distance_to(home) > 38:
+			anchor = Vector2i(center)
+			break
+	for cell in Grid.footprint(anchor, 10):
+		if Vector2(cell).distance_to(home) <= 38 or not world.build(faction, "storage", cell, cell):
 			continue
-		if actor.resource not in ["Wood", "Gold", "Metal"] or absf(actor.position.x) > 45.0:
-			continue
-		var bank: Dictionary = nodes[0 if actor.position.x < 0 else 1]
-		bank[actor.resource] = bank.get(actor.resource, 0) + 1
-		for faction in 2:
-			var worker := _find(world, "peasant", faction)
-			var route := world.grid.path(worker, actor.position, actor.radius() + 1.0)
-			_check(not route.is_empty(), "%s has an unreachable expansion at %s." % [id, actor.position])
-	for bank in nodes:
-		_check(bank == {"Gold": 1, "Metal": 1, "Wood": 2}, id + " is missing expansion resources on one bank.")
+		for nearby in Grid.footprint(cell, 8):
+			if Vector2(nearby).distance_to(home) <= 38 or not world.preview(faction, "house", nearby, nearby).valid:
+				continue
+			var worker := world.spawn("peasant", faction, Vector2(nearby))
+			_check(world.build(faction, "house", nearby, nearby) and not world.grid.occupied.has(Vector2i(worker.position.round())),
+				id + " blocked construction on a friendly worker at an expansion.")
+			return
+	_check(false, id + " could not anchor expansion territory past the Keep radius.")
+
+
+func _check_walls_and_towers(map, id: String) -> void:
+	for civ: String in Civs.IDS:
+		var world := World.new(map.walkable, map.tower_ramp)
+		var home := Vector2i(Setup.keep_position(id, 0))
+		world.add_faction(0, {"Wood": 1000, "Gold": 1000, "Metal": 1000}, civ)
+		world.factions[0].tier = 3
+		world.spawn("keep", 0, Vector2(home))
+		var kinds := Catalog.WALLS.keys()
+		kinds.append(world.defense_tower(0))
+		for kind: String in kinds:
+			if not world.available(0, kind):
+				continue
+			var placed := false
+			for cell in Grid.footprint(home, 12):
+				if world.build(0, kind, cell, cell):
+					placed = true
+					break
+			_check(placed, "%s could not place %s as %s." % [id, kind, civ])
 
 
 func _build_base(world: World, id: String, faction: int) -> void:

@@ -1,3 +1,4 @@
+import { inflateSync } from "node:zlib";
 import CATALOG from "./buildings.json" with { type: "json" };
 
 const MAP_WIDTH = 201;
@@ -10,6 +11,30 @@ export const MAPS = {
   three_beacons: { name: 'Three Beacons', width: MAP_WIDTH, height: MAP_HEIGHT },
   citadel_of_the_sun: { name: 'Citadel of the Sun', width: MAP_WIDTH, height: MAP_HEIGHT },
 };
+
+const TERRAIN = Object.fromEntries(Object.entries(CATALOG.terrain).map(([map, flags]) =>
+  [map, inflateSync(Buffer.from(flags, 'base64'))]));
+const LAND_PLACEMENT = 1;
+const COASTAL_PLACEMENT = 2;
+const WATER_TRAVEL = 4;
+const TOWER_RAMP = 8;
+const LAND_TRAVEL = 16;
+
+function terrainAt(match, point) {
+  return isPoint(point, match) ? TERRAIN[match.mapId][point.z * match.width + point.x] : 0;
+}
+
+function footprint(center, radius) {
+  const cells = [];
+  for (let z = center.z - radius; z <= center.z + radius; z++) {
+    for (let x = center.x - radius; x <= center.x + radius; x++) cells.push({ x, z });
+  }
+  return cells;
+}
+
+function key(cell) {
+  return `${Math.round(cell.x)},${Math.round(cell.z)}`;
+}
 
 const STATS = {
   keep: { hp: 1000 },
@@ -52,6 +77,7 @@ export function createMatch(room) {
   const map = MAPS[room.mapId];
   const match = {
     tick: 0,
+    mapId: room.mapId,
     width: map.width,
     height: map.height,
     speed: room.gameSpeed === 'fast' ? 1.5 : 1,
@@ -170,8 +196,13 @@ function executeBuild(match, playerId, command, changed) {
 
   const end = { x: command.x, z: command.z };
   const cells = command.start ? wallLine(command.start, end) : [end];
-  const structures = [...match.entities.values()];
-  const keep = structures.find(entity => entity.kind === 'keep' && entity.ownerId === playerId);
+  const entities = [...match.entities.values()];
+  const structures = entities.filter(entity => !STATS[entity.kind]?.speed);
+  const units = entities.filter(entity => STATS[entity.kind]?.speed);
+  const occupied = new Set(structures.flatMap(entity =>
+    footprint(entity, entity.kind === 'keep' ? 2 : buildingSpec(match, entity.ownerId, entity.kind).radius)
+      .map(key)));
+  const planned = new Set();
   const seat = match.seats[playerId];
   const costs = {};
   const pieces = [];
@@ -180,8 +211,30 @@ function executeBuild(match, playerId, command, changed) {
     const { kind, facing } = wallPiece(command.building, cells, index);
     const spec = buildingSpec(match, playerId, kind);
     if (!spec) return 'build_locked';
-    if (!keep || distance(keep, cell) > 25
-      || structures.some(entity => distance(entity, cell) < Math.max(1, spec.radius))) return 'invalid_placement';
+    const naval = kind === 'shipyard';
+    const tower = spec.attack && !kind.includes('_wall_');
+    const enemyLimit = kind === 'storage' ? 22 : 18;
+    if (structures.some(entity => entity.kind === 'keep' &&
+      ((enemy(match, playerId, entity) && distance(entity, cell) < enemyLimit) ||
+      (tower && Math.max(Math.abs(entity.x - cell.x), Math.abs(entity.z - cell.z)) <= 3 + spec.radius)))) {
+      return 'invalid_placement';
+    }
+    const inTerritory = structures.some(entity => !enemy(match, playerId, entity) &&
+      (entity.kind === 'keep' && distance(entity, cell) <= 38 ||
+      entity.kind === 'storage' && distance(entity, cell) <= 24));
+    const nearArmy = units.some(entity => entity.kind !== 'villager' && !enemy(match, playerId, entity)
+      && distance(entity, cell) <= (tower || kind.includes('_wall_') ? 14 : 10));
+    if (!naval && kind !== 'storage' && !inTerritory && !nearArmy) return 'invalid_placement';
+
+    for (const point of footprint(cell, spec.radius)) {
+      const terrain = terrainAt(match, point);
+      const required = naval ? (point.x === cell.x && point.z === cell.z ? COASTAL_PLACEMENT : WATER_TRAVEL)
+        : LAND_PLACEMENT;
+      const tile = key(point);
+      if (!(terrain & required) || tower && terrain & TOWER_RAMP || occupied.has(tile) || planned.has(tile)
+        || units.some(unit => enemy(match, playerId, unit) && key(unit) === tile)) return 'invalid_placement';
+      planned.add(tile);
+    }
     const built = counts.get(kind) ??
       structures.filter(entity => entity.ownerId === playerId && entity.kind === kind).length;
     if (built >= spec.limit) return 'build_limit';
@@ -192,6 +245,24 @@ function executeBuild(match, playerId, command, changed) {
     pieces.push({ kind, facing, cell });
   }
   if (!canPay(seat, costs)) return 'insufficient_resources';
+  const destinations = new Map();
+  for (const unit of units) {
+    if (!planned.has(key(unit))) occupied.add(key(unit));
+  }
+  for (const unit of units) {
+    if (!planned.has(key(unit))) continue;
+    const origin = { x: Math.round(unit.x), z: Math.round(unit.z) };
+    const candidates = footprint(origin, 4).sort((a, b) => distance(origin, a) - distance(origin, b));
+    const target = candidates.find(point => (terrainAt(match, point) & LAND_TRAVEL)
+      && !planned.has(key(point)) && !occupied.has(key(point)));
+    if (!target) return 'invalid_placement';
+    destinations.set(unit, target);
+    occupied.add(key(target));
+  }
+  for (const [unit, target] of destinations) {
+    Object.assign(unit, target);
+    changed.add(unit.id);
+  }
   spend(seat, costs);
   for (const piece of pieces) {
     changed.add(spawn(match, playerId, piece.kind, piece.cell.x, piece.cell.z,

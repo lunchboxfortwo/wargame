@@ -556,50 +556,54 @@ func preview(faction: int, kind: String, start: Vector2i, end: Vector2i) -> Dict
 			total[resource] = total.get(resource, 0) + spec.cost[resource]
 		var reason := "Requires Castle Tier %d" % spec.get("tier", 1)
 		if available(faction, piece):
-			reason = _placement_reason(faction, cell, spec, walls, piece == "shipyard", reserved)
+			reason = placement_reason(faction, cell, piece, spec, reserved)
 		if reason.is_empty() and count + index >= spec.get("limit", 999):
 			reason = "Building limit reached"
 		if reason.is_empty() and not can_pay(faction, total):
 			reason = "Insufficient resources"
 		tiles.append({"cell": cell, "kind": piece, "facing": facing, "valid": reason.is_empty(), "reason": reason})
 		affordable = affordable and reason.is_empty()
-		reserved[cell] = true
+		for tile in Grid.footprint(cell, spec.get("radius", 0)):
+			reserved[tile] = true
 	return {"tiles": tiles, "cost": total, "valid": affordable and not tiles.is_empty()}
 
 
-func _placement_reason(faction: int, cell: Vector2i, definition: Dictionary, walls: bool,
-		naval: bool, reserved: Dictionary) -> String:
+func placement_reason(faction: int, cell: Vector2i, kind: String, definition: Dictionary,
+		reserved := {}) -> String:
+	var walls := Catalog.WALLS.has(kind)
+	var naval := kind == "shipyard"
+	var footprint := Grid.footprint(cell, definition.get("radius", 0))
 	var standalone_tower: bool = not walls and definition.get("tower", false)
-	for point in Grid.footprint(cell, definition.get("radius", 0)):
-		if not grid.traversable(point, naval, true):
+	for point in footprint:
+		if not grid.traversable(point, naval, not naval or point == cell):
 			return "Unsuitable ground"
-		if grid.occupied.has(point) or reserved.has(point) or _unit_at(point):
+		if grid.occupied.has(point) or reserved.has(point):
 			return "Occupied tile"
 		if standalone_tower and _tower_ramp.is_valid() and _tower_ramp.call(point):
 			return "Ramp passage"
-	var base_distance := INF
-	var army_distance := INF
-	var enemy_distance := INF
-	for actor in actors.values():
-		if actor.faction < 0 or actor.hp <= 0:
+	var in_territory := false
+	var near_army := false
+	var enemy_limit := 22.0 if kind == "storage" else 18.0
+	for actor: Actor in actors.values():
+		if actor.faction < 0 or actor.hp <= 0 or actor.carrier != 0:
 			continue
 		var distance: float = actor.position.distance_to(Vector2(cell))
 		if allied(faction, actor.faction):
-			if actor.kind == "keep":
-				base_distance = minf(base_distance, distance)
-			elif actor.is_unit() and actor.kind != "peasant":
-				army_distance = minf(army_distance, distance)
+			if actor.kind == "keep" and distance <= 38.0 or actor.definition.get("territory", false) and distance <= 24.0:
+				in_territory = true
+			if actor.is_unit() and actor.kind != "peasant" and distance <= (14.0 if walls or standalone_tower else 10.0):
+				near_army = true
 		else:
-			enemy_distance = minf(enemy_distance, distance)
+			if actor.is_unit() and Vector2i(actor.position.round()) in footprint:
+				return "Occupied tile"
+			if actor.kind == "keep" and distance < enemy_limit:
+				return "Too close to the enemy"
 		if standalone_tower and actor.kind == "keep":
 			var offset: Vector2i = (actor.cell - cell).abs()
 			if maxi(offset.x, offset.y) <= int(actor.radius()) + 1 + int(definition.radius):
 				return "Keep spawn area"
-	var at_base := base_distance <= (28.0 if walls else 25.0)
-	if not at_base and army_distance > (12.0 if walls else 6.0):
-		return "Too far from keep or army"
-	if enemy_distance < (14.0 if at_base else 20.0):
-		return "Too close to the enemy"
+	if not naval and kind != "storage" and not in_territory and not near_army:
+		return "Too far from keep, outpost or army"
 	return ""
 
 
@@ -607,9 +611,48 @@ func build(faction: int, kind: String, start: Vector2i, end: Vector2i) -> bool:
 	var plan := preview(faction, kind, start, end)
 	if not plan.valid:
 		return false
+	var blocked := {}
+	for tile in plan.tiles:
+		for point in Grid.footprint(tile.cell, definition(faction, tile.kind).get("radius", 0)):
+			blocked[point] = true
+	if not _displace_friendly_units(faction, blocked):
+		return false
 	_spend(faction, plan.cost)
 	for tile in plan.tiles:
 		spawn(tile.kind, faction, Vector2(tile.cell), tile.facing)
+	return true
+
+
+func _displace_friendly_units(faction: int, blocked: Dictionary) -> bool:
+	var units: Array[Actor] = []
+	var destinations := {}
+	var footprint := blocked.duplicate()
+	for actor: Actor in actors.values():
+		if not actor.is_unit() or actor.hp <= 0 or actor.carrier != 0:
+			continue
+		var cell := Vector2i(actor.position.round())
+		if footprint.has(cell) and allied(faction, actor.faction):
+			units.append(actor)
+		else:
+			blocked[cell] = true
+	for actor in units:
+		var origin := Vector2i(actor.position.round())
+		var candidates := Grid.footprint(origin, 4)
+		candidates.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+			return origin.distance_squared_to(a) < origin.distance_squared_to(b))
+		for cell in candidates:
+			if not blocked.has(cell) and not grid.occupied.has(cell) and grid.traversable(cell, actor.is_naval()):
+				destinations[actor] = cell
+				blocked[cell] = true
+				break
+		if not destinations.has(actor):
+			return false
+	for actor: Actor in destinations:
+		actor.cell = destinations[actor]
+		actor.position = Vector2(actor.cell)
+		actor.route.clear()
+		actor.route_revision = -1
+		actor.rampart = false
 	return true
 
 

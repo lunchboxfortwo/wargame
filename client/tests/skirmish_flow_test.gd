@@ -32,7 +32,7 @@ func _run() -> void:
 	var path: PackedVector2Array = world.grid.path(scout, Vector2(22, 4), 0.0)
 	_check(not path.is_empty() and Array(path).any(func(point: Vector2) -> bool: return absf(point.x) < 4.0 and absf(point.y - 1) < 2.25),
 		"Twin Castles bridge did not connect the plateaus.")
-	_check(not launcher.arena.walkable(Vector2i(0, 1), false, true) and not launcher.arena.walkable(Vector2i(0, 1), true, false),
+	_check(not launcher.arena.walkable(Vector2i(0, 1), false, true) and not launcher.arena.walkable(Vector2i(0, 1), true, true),
 		"Bridge allowed a construction or naval placement.")
 	game.camera.frame(Vector2(0, 1), 24.0, true)
 	var bridge := Vector2(0, 1)

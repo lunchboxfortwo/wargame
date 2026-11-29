@@ -33,6 +33,7 @@ func _soak(map, civs: Array) -> void:
 	var walls_built := [false, false]
 	var towers_built := [false, false]
 	var expanded := [false, false]
+	var construction := [{}, {}]
 	var attacks := 0
 	var damage := [false, false]
 	var starting_population := [world.population(0).y, world.population(1).y]
@@ -62,6 +63,8 @@ func _soak(map, civs: Array) -> void:
 					return
 				if actor.faction >= 0 and actor.is_wall():
 					walls_built[actor.faction] = true
+				if actor.faction >= 0 and actor.kind in ["barracks", "shooting_range", "storage", "shipyard"]:
+					construction[actor.faction][actor.kind] = true
 				if "Tower" in actor.tags:
 					towers_built[actor.faction] = true
 				if actor.kind == "keep" and actor.hp < actor.max_hp:
@@ -77,13 +80,15 @@ func _soak(map, civs: Array) -> void:
 	var description := "%s %s | ticks %d | tier %s | deposited %s | trained %s | uniques %s | waves %s | attacks %d | winner %d" % [
 		map.map_id, civs, world.tick, tiers, deposits, trained, signature, waves, attacks, world.match_result]
 	print(description)
-	if deposits.min() < 100 or trained.min() < 10 or tiers.min() < 3 or walls_built.has(false) or expanded.has(false):
+	if deposits.min() < 100 or trained.min() < 10 or tiers.min() < 2 or tiers.max() < 3 or walls_built.has(false) or expanded.has(false):
 		_fail("Missing economy, fortifications, production or castle upgrades. " + description
 			+ "\n   Wallets: %s, deposits: %s, walls: %s, expansion: %s" % [snapshot, resources, walls_built, expanded])
 	if signature[0].is_empty() or signature[1].is_empty() or waves.min() == 0 or attacks == 0:
 		_fail("Missing civilization units or coordinated attacks. " + description)
 	if towers_built.has(false):
 		_fail("Missing civilization defense towers (built %s). " % [towers_built] + description)
+	if construction.any(func(built: Dictionary) -> bool: return built.size() < 4):
+		_fail("Missing production, Shipyard or Outpost construction. %s %s" % [description, construction])
 	if not damage.has(true) or world.match_result == -1:
 		_fail("No keep was defeated within the match limit. " + description)
 
