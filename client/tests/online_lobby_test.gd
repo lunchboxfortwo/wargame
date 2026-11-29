@@ -61,20 +61,22 @@ func _run() -> void:
 		"Both clients received the battlefield and the launcher opened the arena."):
 		return
 
+	if not _check(_host.bounds == Vector2(201, 131) and _guest.bounds == _host.bounds, "Both clients received the expanded server bounds."):
+		return
 	var scout := _unit(_host.player_id, "scout")
 	var builder := _unit(_host.player_id, "villager")
 	var enemy := _unit(_guest.player_id, "scout")
 	# A zero lead guarantees one late admission and exercises same-sequence retry.
 	_host._lead = 0
-	_host.command({"kind": "Move", "unitIds": [scout], "x": 46, "z": 12})
-	if not _place_building(builder, "Build House", Vector2(18, 17), true):
+	_host.command({"kind": "Move", "unitIds": [scout], "x": 98, "z": 55})
+	if not _place_building(builder, "Build House", Vector2(48, 60), true):
 		return
-	_guest.command({"kind": "Move", "unitIds": [enemy], "x": 48, "z": 12})
-	if not await _until(func(): return (_in_sync() and _host.entities[scout].x > 16
-			and not _unit(_host.player_id, "house").is_empty() and _guest.entities[enemy].x < 80), "Move and a house placed by touch synchronized."):
+	_guest.command({"kind": "Move", "unitIds": [enemy], "x": 102, "z": 55})
+	if not await _until(func(): return (_in_sync() and _host.entities[scout].x > 46
+			and not _unit(_host.player_id, "house").is_empty() and _guest.entities[enemy].x < 154), "Move and a house placed by touch synchronized."):
 		return
 	_host.command({"kind": "Attack", "unitIds": [scout], "targetId": enemy})
-	if not await _until(func(): return _in_sync() and _guest.entities[enemy].hp < 200, "Attack damage synchronized.", 12.0):
+	if not await _until(func(): return _in_sync() and _guest.entities[enemy].hp < 200, "Attack damage synchronized.", 20.0):
 		return
 	if not _check(_host.next_sequence == 4 and _host.last_accepted_tick > 0 and _host._lead > 0, "Late order retried with the original sequence and a new target tick."):
 		return
@@ -88,7 +90,7 @@ func _run() -> void:
 	_guest._peer.close(1011, "Test transport loss")
 	if not await _until(func(): return _guest.status == "reconnecting", "Lost transport triggered automatic reconnect."):
 		return
-	if not _place_building(builder, "Build Farm", Vector2(20, 17), false):
+	if not _place_building(builder, "Build Farm", Vector2(50, 60), false):
 		return
 	if not await _until(func(): return (saw_snapshot[0] and _in_sync() and _guest.tick > last_tick
 			and not _unit(_host.player_id, "farm").is_empty()), "Reconnect received the farm placed by mouse and resumed live deltas."):
@@ -96,9 +98,11 @@ func _run() -> void:
 	if not _check(_guest.player_token == token and _guest.player_id == seat and _guest.next_sequence == 2,
 			"Reconnect preserved the same seat and sequence."):
 		return
-	_guest.command({"kind": "Move", "unitIds": [enemy], "x": 51, "z": 12})
-	if not await _until(func(): return _in_sync() and _guest.next_sequence == 3 and _guest.entities[enemy].x >= 50,
+	_guest.command({"kind": "Move", "unitIds": [enemy], "x": 105, "z": 55})
+	if not await _until(func(): return _in_sync() and _guest.next_sequence == 3 and _guest.entities[enemy].x >= 104,
 			"The reconnected client could issue orders."):
+		return
+	if not await _check_edge_orders(scout):
 		return
 	if not await _leave_match():
 		return
@@ -112,6 +116,29 @@ func _run() -> void:
 		return
 	print("Online checks passed (lobby creation, live touch and mouse placement, synchronized commands, reconnect and match exit).")
 	quit()
+
+
+func _check_edge_orders(scout: String) -> bool:
+	var match_view = _launcher.online_match
+	var outside: Vector2 = match_view._world_point(_host.bounds + Vector2(3, 3))
+	match_view.camera.frame(outside, 36.0, true)
+	var screen: Vector2 = match_view.camera.unproject_position(Vector3(outside.x, 0.15, outside.y))
+	var picked: Vector2 = match_view._server_point(_launcher.arena.pick_ground(screen))
+	if not _check(picked.x >= _host.bounds.x and picked.y >= _host.bounds.y, "Edge tap landed past both map limits."):
+		return false
+	match_view._select([int(scout)])
+	var sequence := _host.next_sequence
+	match_view._tap(screen)
+	if not await _until(func(): return _host.next_sequence == sequence + 1, "Server accepted the edge-tapped Move order."):
+		return false
+	match_view.placement_kind = "house"
+	match_view._preview_end = Vector2i(outside)
+	match_view._update_plan()
+	var tile: Dictionary = match_view.plan.tiles[0]
+	var cell: Vector2 = match_view._server_point(Vector2(tile.cell))
+	var valid_preview: bool = cell == _host.bounds - Vector2.ONE and not tile.valid and tile.reason == "Unsuitable ground"
+	match_view.back()
+	return _check(valid_preview, "Edge build preview used the last legal cell and rejected its out-of-bounds footprint.")
 
 
 func _create_host(base: String) -> bool:

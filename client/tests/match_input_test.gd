@@ -19,7 +19,7 @@ func _run() -> void:
 	await process_frame
 	_game.set_process(false)
 	_game.camera.set_process(false)
-	_game.camera.frame(Vector2(-31, -2), 31.0, true)
+	_game.camera.frame(_game._actor_of_kind("keep", 0).position + Vector2(3, 3), 31.0, true)
 	_check(_map.models.entries.size() == 53, "The model manifest did not load the full roster.")
 	for key in _map.models.entries:
 		var model = _map.models.make(key)
@@ -55,10 +55,10 @@ func _run() -> void:
 	_game._select([])
 	_game.open_menu("build")
 	_game.arm_placement("wooden_wall_segment")
-	start = _project(Vector2(-37, 4))
-	end = _project(Vector2(-35, 4))
+	start = _project(Vector2(-60, 1))
+	end = _project(Vector2(-58, 1))
 	var balance: int = _game.world.stock(0).Wood
-	var nearest = _game.world.find_builder(0, Vector2(-37, 4))
+	var nearest = _game.world.find_builder(0, Vector2(-60, 1))
 	_touch(start, true)
 	_motion(start, end)
 	_check(_game.plan.get("valid", false) and _game.plan.cost.Wood == 9, "Touch drag did not price a valid line.")
@@ -73,7 +73,7 @@ func _run() -> void:
 	_game.back()
 	_check(_game.placement_kind.is_empty() and _game.plan.is_empty(), "Cancel did not clear the preview.")
 	_game.back()
-	_check(_game.world.wall_at(Vector2i(-36, 4)) != null, "Wall line did not occupy its central cell.")
+	_check(_game.world.wall_at(Vector2i(-59, 1)) != null, "Wall line did not occupy its central cell.")
 
 	var scout = _game.world.spawn("light_cavalry", 0, Vector2(-21, 0))
 	var cross: PackedVector2Array = _game.world.grid.path(scout, Vector2(16, 2), 0.0)
@@ -161,7 +161,7 @@ func _camera_gestures() -> void:
 	_mouse_motion(first, first + Vector2(90, 0))
 	_mouse_button(first + Vector2(90, 0), MOUSE_BUTTON_RIGHT, false)
 	_check(not camera._target.is_equal_approx(focused), "Right mouse drag did not pan.")
-	camera.frame(Vector2(-31, -2), 31.0, true)
+	camera.frame(_game._actor_of_kind("keep", 0).position + Vector2(3, 3), 31.0, true)
 
 
 func _mouse_button(at: Vector2, button: MouseButton, down: bool) -> void:

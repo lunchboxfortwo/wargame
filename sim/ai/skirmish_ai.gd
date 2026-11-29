@@ -36,7 +36,7 @@ func _init(team: int, enemy: int, level: int, keep_at: Vector2, toward_enemy: in
 	home = keep_at
 	direction = toward_enemy
 	next_wave = [1850, 1660, 1060][difficulty] + team * 45
-	_sites = Grid.footprint(Vector2i(home), 23)
+	_sites = Grid.footprint(Vector2i(home), 38)
 	_sites.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		return Vector2(a).distance_squared_to(home) < Vector2(b).distance_squared_to(home))
 
@@ -128,7 +128,10 @@ func step(world) -> void:
 		for unit in army:
 			if unit.id in garrison:
 				continue
-			if unit.tags.has("SiegeWeapon"):
+			# After several waves, commit part of the heavy infantry to the Keep
+			# while the rest keeps nearby defenders occupied.
+			var assault := waves >= 5 and unit.tags.has("HeavyWarrior") and unit.id % 2 == 0
+			if unit.tags.has("SiegeWeapon") or assault:
 				var target := _objective(world, unit, enemy)
 				world.order_units(faction, [unit.id], "attack", target.position, target.id)
 			else:
@@ -232,7 +235,7 @@ func _build(world, kind: String) -> bool:
 
 
 func _defense(world, structures: Dictionary) -> void:
-	var center := Vector2i(home) + Vector2i(12 * direction, 0)
+	var center := Vector2i(home) + Vector2i(18 * direction, 0)
 	if not structures.has("stone_wall_segment"):
 		for z in [-4, 2]:
 			var start := center + Vector2i(0, z)
@@ -252,7 +255,7 @@ func _build_defense_tower(world, structures: Dictionary) -> Dictionary:
 	if kind.is_empty() or structures.has(kind) or not world.available(faction, kind):
 		return {}
 	# Cover the approaches beside the wall line and leave its central passage open.
-	for advance in [11, 10, 12, 9, 13, 8, 7, 6]:
+	for advance in [17, 16, 18, 15, 19, 14, 13, 12, 11, 10]:
 		for flank in [7, -7, 8, -8, 6, -6, 5, -5, 9, -9]:
 			var cell := Vector2i(home) + Vector2i(advance, flank) * direction
 			var plan: Dictionary = world.preview(faction, kind, cell, cell)

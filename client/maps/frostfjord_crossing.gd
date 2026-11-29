@@ -9,6 +9,7 @@ func _init() -> void:
 
 
 func _shore_distance(point: Vector2) -> float:
+	point /= MAP_SCALE
 	var bank := 9.5 + sin(point.y * 0.19 + signf(point.x)) * 2.7 + cos(point.y * 0.42) * 1.3
 	var outer := 34.0 - Vector2((absf(point.x) - 34.0) * 0.99, point.y * 1.01).length()
 	return minf(absf(point.x) - bank, outer)
@@ -23,21 +24,22 @@ func _ice_distance(point: Vector2) -> float:
 
 func _height_at(point: Vector2) -> float:
 	var height := super._height_at(point)
-	if absf(point.x) <= 18.0:
+	if absf(point.x) <= 30.0:
 		var deck := lerpf(0.79, -2.7, smoothstep(ICE_WIDTH - 0.45, ICE_WIDTH + 1.15, _ice_distance(point)))
 		height = maxf(height, deck)
-	var ridge := Vector2(absf(point.x) - 29.0, absf(point.y) - 24.0)
+	var local := (point / MAP_SCALE).abs()
+	var ridge := local - Vector2(29.0, 24.0)
 	return height + 4.7 * (1.0 - smoothstep(0.1, 1.0, Vector2(ridge.x / 18.0, ridge.y / 6.4).length()))
 
 
 func walkable(cell: Vector2i, naval: bool, placement: bool) -> bool:
-	if not naval and placement and abs(cell.x) < 14 and _ice_distance(Vector2(cell)) < ICE_WIDTH + 1.0:
+	if not naval and placement and abs(cell.x) < 24 and _ice_distance(Vector2(cell)) < ICE_WIDTH + 1.0:
 		return false
 	return super.walkable(cell, naval, placement)
 
 
 func _terrain_color(point: Vector2, height: float, grade: float) -> Color:
-	if absf(point.x) < 17.0 and _ice_distance(point) < ICE_WIDTH + 0.45 and height < 1.01:
+	if absf(point.x) < 29.0 and _ice_distance(point) < ICE_WIDTH + 0.45 and height < 1.01:
 		return Color("#5eabc7").lerp(Color("#add9ef"), smoothstep(0.13, 0.79, height))
 	if height < 0.72:
 		return Color("#839aa6")
@@ -54,14 +56,14 @@ func _add_water() -> void:
 
 func _add_landmarks() -> void:
 	for crossing: int in Sites.ICE_CROSSINGS:
-		for x in range(-10, 11, 2):
+		for x in range(-18, 19, 3):
 			var side := -1 if posmod(x, 4) == 0 else 1
 			var point := Vector2(x, crossing + side * 2.55)
 			var width := 0.45 + 0.22 * cos(float(x))
 			_rock(point, Vector3(width, 0.42, 0.62), Color("#b2edfb"), x)
 	for side in [-1, 1]:
 		for index in 11:
-			var point := Vector2(side * (17.0 + index * 2.8), side * (25.1 + sin(index * 1.9) * 2.4))
+			var point := Vector2(side * (17.0 + index * 2.8), side * (25.1 + sin(index * 1.9) * 2.4)) * MAP_SCALE
 			_rock(point, Vector3(2.5, 1.4, 2.0), Color("#8598aa"), index)
 
 

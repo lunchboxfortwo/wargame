@@ -11,8 +11,6 @@ var session: Session
 var _owner_factions := {}
 var _own_faction := -1
 var _opposing_team := false
-var _scale := Vector2.ONE
-var _skew := 0.0
 var _result := ""
 var _notice := ""
 var _notice_until := 0
@@ -21,15 +19,6 @@ var _notice_until := 0
 func _ready() -> void:
 	online = true
 	world = World.new()
-	# The online maps use centered world coordinates. Keep the starting seats on land.
-	match map.map_id:
-		"archipelago_river":
-			_scale = Vector2(1.0, 0.44)
-			_skew = 0.16
-		"twin_castles":
-			_scale = Vector2(1.15, 0.50)
-		_:
-			_scale = Vector2(1.0, 0.48)
 	for color: String in Session.COLORS:
 		map.models.colors[Session.COLORS.find(color)] = Color(color)
 	var me := session.player()
@@ -154,14 +143,15 @@ func _order_name(record: Dictionary) -> String:
 
 
 func _world_point(point: Vector2) -> Vector2:
-	var mapped := (point - session.bounds * 0.5) * _scale
-	mapped.y += mapped.x * _skew + 1.0
-	return mapped
+	return point - (session.bounds * 0.5).floor()
 
 
 func _server_point(point: Vector2) -> Vector2:
-	var mapped := Vector2(point.x, point.y - point.x * _skew - 1.0)
-	return mapped / _scale + session.bounds * 0.5
+	return point + (session.bounds * 0.5).floor()
+
+
+func _server_target(point: Vector2) -> Vector2:
+	return _server_point(point).clamp(Vector2.ZERO, session.bounds - Vector2.ONE)
 
 
 func _controlled_faction() -> int:
@@ -202,7 +192,7 @@ func _tap(screen: Vector2) -> void:
 			Audio.play("order")
 		return
 	var point: Vector2 = map.pick_ground(screen)
-	var target := _server_point(point).clamp(Vector2.ZERO, session.bounds)
+	var target := _server_target(point)
 	if session.command({"kind": "Move", "unitIds": units, "x": target.x, "z": target.y}):
 		battle.pulse(_world_point(target), false)
 		Audio.play("order")
@@ -240,9 +230,9 @@ func is_playing() -> bool:
 
 
 func _update_plan() -> void:
-	var end := Vector2i(_server_point(Vector2(_preview_end)).round())
+	var end := Vector2i(_server_target(Vector2(_preview_end)).round())
 	var wall := Catalog.WALLS.has(placement_kind)
-	var start := Vector2i(_server_point(Vector2(_preview_start)).round()) if wall else end
+	var start := Vector2i(_server_target(Vector2(_preview_start)).round()) if wall else end
 	var cells: Array[Vector2i] = [end]
 	if wall:
 		cells = Grid.line(start, end)
@@ -267,7 +257,7 @@ func _update_plan() -> void:
 		var spec := world.definition(_own_faction, kind)
 		var tile_reason := reason
 		if tile_reason.is_empty():
-			tile_reason = _placement_error(cell, point, kind, spec, counts)
+			tile_reason = _placement_error(point, kind, spec, counts)
 		for resource in spec.get("cost", {}) if has_stock() else {}:
 			costs[resource] = costs.get(resource, 0) + spec.cost[resource]
 		if tile_reason.is_empty() and not world.can_pay(_own_faction, costs):
@@ -278,14 +268,12 @@ func _update_plan() -> void:
 	battle.show_plan(plan)
 
 
-func _placement_error(cell: Vector2i, point: Vector2, kind: String, spec: Dictionary, counts: Dictionary) -> String:
+func _placement_error(point: Vector2, kind: String, spec: Dictionary, counts: Dictionary) -> String:
 	if not supports_building(kind) or not world.available(_own_faction, kind):
 		return "Building unavailable"
-	if Vector2(cell) != Vector2(cell).clamp(Vector2.ZERO, session.bounds):
-		return "Unsuitable ground"
 	var naval := kind == "shipyard"
 	for tile in Grid.footprint(Vector2i(point.round()), spec.get("radius", 0)):
-		if not map.walkable(tile, naval, true):
+		if not Grid.BOUNDS.has_point(tile) or not map.walkable(tile, naval, true):
 			return "Unsuitable ground"
 		if spec.get("tower", false) and not Catalog.WALLS.has(kind) and map.tower_ramp(tile):
 			return "Ramp passage"
@@ -299,7 +287,7 @@ func _placement_error(cell: Vector2i, point: Vector2, kind: String, spec: Dictio
 		return "Building limit reached"
 	counts[kind] += 1
 	for record: Dictionary in session.entities.values():
-		var distance := Vector2(record.x, record.z).distance_to(Vector2(cell))
+		var distance := Vector2(record.x, record.z).distance_to(_server_point(point))
 		if record.kind == "keep" and record.ownerId == session.player_id and distance <= 25.0:
 			near_keep = true
 		if distance < maxf(1.0, spec.get("radius", 0)):
@@ -308,9 +296,9 @@ func _placement_error(cell: Vector2i, point: Vector2, kind: String, spec: Dictio
 
 
 func _commit_placement() -> bool:
-	var target := _server_point(Vector2(_preview_end)).round()
+	var target := _server_target(Vector2(_preview_end)).round()
 	var wall := Catalog.WALLS.has(placement_kind)
-	var start := _server_point(Vector2(_preview_start)).round() if wall else target
+	var start := _server_target(Vector2(_preview_start)).round() if wall else target
 	var builder := world.find_builder(_own_faction, _world_point(start))
 	if not builder or not is_playing():
 		return false

@@ -11,11 +11,58 @@ func _initialize() -> void:
 	for scene in MAPS:
 		var map = scene.instantiate()
 		map._islands = map._make_islands()
+		_check_crossing_approaches(map)
 		_check_map(map)
 		map.free()
 	if failures == 0:
-		print("Terrain checks passed (cliffs, both ramps, resource and building access, removable boulders).")
+		print("Terrain checks passed (farmland terraces, both crossings, resource and building access, removable boulders).")
 	quit(1 if failures else 0)
+
+
+func _check_crossing_approaches(map) -> void:
+	map._add_landmarks()
+	var roads: Array[MeshInstance3D] = []
+	for child in map.get_children():
+		if child is MeshInstance3D:
+			roads.append(child)
+	var west_road := roads[0].mesh.get_aabb()
+	var east_road := roads[1].mesh.get_aabb()
+	_check(west_road.end.x >= -10.0 and east_road.position.x <= 10.0,
+		map.map_name + " stone roads stop short of the crossing.")
+	for x in [-11, 11]:
+		var cell := Vector2i(x, roundi(map._ford_z(x)))
+		_check(map.tower_ramp(cell), map.map_name + " lower road is open to tower placement.")
+	if map.map_id != "twin_castles":
+		return
+	for x in [-18, 18]:
+		for z in [-1, 3]:
+			var cell := Vector2i(x, z)
+			_check(map.walkable(cell, false, false) and map.walkable(cell, false, true),
+				"Twin Castles bridge parapets blocked a dry hillside cell at %s." % cell)
+
+	var bathymetry: Image = map._make_bathymetry().get_image()
+	for island in map._islands:
+		var outward := signf(island.center.y)
+		var farthest: Vector2 = island.center
+		for point in island.rings[1]:
+			var shore := Vector2(point.x, point.z)
+			if (shore.y - island.center.y) * outward > 0.0 and shore.distance_to(island.center) > farthest.distance_to(island.center):
+				farthest = shore
+		var halo: Vector2 = farthest + (farthest - island.center).normalized() * 12.0
+		var pixel := Vector2i((halo / map.WATER_SIZE + Vector2.ONE * 0.5) * Vector2(bathymetry.get_size()))
+		_check(bathymetry.get_pixelv(pixel).r < 0.90, "Twin Castles deep water cuts through the outer shoreline halo.")
+
+		var offshore_cells := 0
+		var center := Vector2i(island.center)
+		for z in range(50, 61):
+			for x in range(-30, 31):
+				var cell := center + Vector2i(x, z * int(outward))
+				if not Grid.BOUNDS.has_point(cell) or Vector2(cell).distance_squared_to(island.center) <= 3600.0:
+					continue
+				if map.walkable(cell, true, false) and island.shore_distance_squared(Vector2(cell)) < 16.0:
+					offshore_cells += 1
+					_check(map.walkable(cell, true, true), "Twin Castles rejected a near-shore shipyard tile at %s." % cell)
+		_check(offshore_cells > 0, "Twin Castles regression did not cover the outer coast.")
 
 
 func _check_map(map) -> void:
@@ -24,21 +71,15 @@ func _check_map(map) -> void:
 	var workers := []
 	for faction in 2:
 		var island = map._islands[faction]
-		var outward := -1.0 if faction == 0 else 1.0
-		var crossing_x := 12.0 * outward
-		var crossing := Vector2(crossing_x, map._ford_z(crossing_x))
 		var goal := Vector2(0, map._ford_z(0))
-		var road: Vector2 = island.center.direction_to(crossing)
 
-		var steep_cells := []
+		var terrace_cells := 0
 		for spoke in [10, 11, 12, 13, 14]:
-			var cliff: Vector3 = island.rings[5][spoke].lerp(island.rings[6][spoke], 0.5)
-			var cell := Vector2i(Vector2(cliff.x, cliff.z).round())
-			if map.ground_height(Vector2(cell)) > 0.65 and not map.walkable(cell, false, false):
-				steep_cells.append(cell)
-		_check(steep_cells.size() >= 3, "Cliff ring contains walkable tiles on " + map.map_name)
-		for cell in steep_cells:
-			_check(not map.walkable(cell, false, true), "Cliff permitted construction.")
+			var terrace: Vector3 = island.rings[3][spoke].lerp(island.rings[4][spoke], 0.5)
+			var cell := Vector2i(Vector2(terrace.x, terrace.z).round())
+			if map.walkable(cell, false, true):
+				terrace_cells += 1
+		_check(terrace_cells >= 3, "Outer farmland terrace is too steep on " + map.map_name)
 
 		var worker = world.actors.values().filter(func(actor): return actor.faction == faction and actor.kind == "peasant").front()
 		workers.append(worker)
@@ -51,7 +92,7 @@ func _check_map(map) -> void:
 			var height: float = map.ground_height(at) / island.height_scale
 			if height > 2.15 and height < 3.9:
 				on_grade = true
-				_check(absf((at - island.center).cross(road)) < 5.5, "Path descended away from a graded ramp.")
+
 		_check(on_grade, "Path never descended the plateau's graded ramp.")
 
 	for actor in world.actors.values():

@@ -1,11 +1,14 @@
 import CATALOG from "./buildings.json" with { type: "json" };
 
+const MAP_WIDTH = 201;
+const MAP_HEIGHT = 131;
+
 export const MAPS = {
-  archipelago_river: { name: 'Archipelago River', width: 96, height: 64 },
-  twin_castles: { name: 'Twin Castles', width: 80, height: 80 },
-  frostfjord_crossing: { name: 'Frostfjord Crossing', width: 96, height: 76 },
-  three_beacons: { name: 'Three Beacons', width: 96, height: 76 },
-  citadel_of_the_sun: { name: 'Citadel of the Sun', width: 96, height: 76 },
+  archipelago_river: { name: 'Archipelago River', width: MAP_WIDTH, height: MAP_HEIGHT },
+  twin_castles: { name: 'Twin Castles', width: MAP_WIDTH, height: MAP_HEIGHT },
+  frostfjord_crossing: { name: 'Frostfjord Crossing', width: MAP_WIDTH, height: MAP_HEIGHT },
+  three_beacons: { name: 'Three Beacons', width: MAP_WIDTH, height: MAP_HEIGHT },
+  citadel_of_the_sun: { name: 'Citadel of the Sun', width: MAP_WIDTH, height: MAP_HEIGHT },
 };
 
 const STATS = {
@@ -65,8 +68,8 @@ export function createMatch(room) {
     match.teams.set(player.id, player.team);
     match.seats[player.id] = { civ: player.resolvedCiv, stock: { ...STARTING_STOCK }, tier: 1, upgradeEnd: 0 };
     if (player.bot) match.bots.push(player.id);
-    const x = index % 2 === 0 ? 12 : map.width - 12;
-    const z = index < 2 ? 12 : map.height - 12;
+    const x = Math.floor(map.width / 2) + (index % 2 === 0 ? -58 : 58);
+    const z = Math.floor(map.height / 2) + (index < 2 ? -10 : 10);
     const inward = x < map.width / 2 ? 1 : -1;
     spawn(match, player.id, 'keep', x, z);
     spawn(match, player.id, 'villager', x + 2 * inward, z);
@@ -78,7 +81,7 @@ export function createMatch(room) {
 
 function isPoint(value, match) {
   return value && Number.isFinite(value.x) && Number.isFinite(value.z)
-    && value.x >= 0 && value.x <= match.width && value.z >= 0 && value.z <= match.height;
+    && value.x >= 0 && value.x < match.width && value.z >= 0 && value.z < match.height;
 }
 
 function isEntityId(id) {
