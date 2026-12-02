@@ -45,7 +45,8 @@ jobs:
           unzip -q "$archive" -d "$RUNNER_TEMP/android-tools"
           manager="$RUNNER_TEMP/android-tools/cmdline-tools/bin/sdkmanager"
           "$manager" --sdk_root="$sdk" --licenses < <(yes) >/dev/null
-          "$manager" --sdk_root="$sdk" platform-tools 'build-tools;36.0.0'
+          "$manager" --sdk_root="$sdk" platform-tools 'platforms;android-36' \
+            'build-tools;36.1.0' 'ndk;29.0.14206865'
           echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
       - name: Test, export, and verify
         run: bash tools/build_android_apk.sh

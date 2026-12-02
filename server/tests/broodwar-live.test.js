@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync } from 'node:fs';
-import { userInfo } from 'node:os';
+import { mkdir, mkdtemp, rm, symlink } from 'node:fs/promises';
+import { tmpdir, userInfo } from 'node:os';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
 import test from 'node:test';
+import { stageBroodWar } from '../../tools/stage_broodwar.mjs';
 import { broodWarDirectory } from '../broodwar.js';
 import { createLobbyServer } from '../index.js';
 
@@ -48,9 +53,35 @@ async function pixels(page, clip) {
   }, Array.from(screenshot));
 }
 
-test('Brood War syncs its host MPQs and plays a skirmish with landscape touch controls', {
-  timeout: 120_000,
-}, async t => {
+async function staticBundle(t, mpqDir) {
+  const root = await mkdtemp(join(tmpdir(), 'wargame-broodwar-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await stageBroodWar(join(root, 'broodwar'), mpqDir);
+  await mkdir(join(root, 'api/broodwar'), { recursive: true });
+  await symlink('../../broodwar/files', join(root, 'api/broodwar/files'));
+  // The same files and URLs as the APK, served from disk without a lobby server or an API handler.
+  const server = spawn('python3', ['-u', '-m', 'http.server', '0', '--bind', '127.0.0.1', '--directory', root],
+    { stdio: ['ignore', 'pipe', 'pipe'] });
+  const closed = once(server, 'close');
+  t.after(async () => {
+    server.kill();
+    await closed;
+  });
+  const lines = createInterface({ input: server.stdout });
+  const line = await Promise.race([once(lines, 'line').then(([line]) => line), closed.then(() => '')]);
+  lines.close();
+  const port = /port (\d+)/.exec(line)?.[1];
+  assert.ok(port, 'Could not start the static asset server');
+  server.stderr.resume();
+  return `http://127.0.0.1:${port}`;
+}
+
+test('Brood War syncs its host MPQs and plays a skirmish with landscape touch controls',
+  { timeout: 120_000 }, t => playSkirmish(t, false));
+test('Brood War plays the same skirmish directly from the staged APK assets',
+  { timeout: 120_000 }, t => playSkirmish(t, true));
+
+async function playSkirmish(t, bundled) {
   const mpqDir = process.env.BW_MPQ_DIR;
   const engineBuilt = ['openbw.js', 'openbw.wasm'].every(file =>
     existsSync(new URL(`../broodwar/wasm/${file}`, import.meta.url)));
@@ -63,10 +94,16 @@ test('Brood War syncs its host MPQs and plays a skirmish with landscape touch co
   if (!root) return t.skip('No BW_MPQ_DIR, bw-mpq, or sc-mpq directory');
 
   const { chromium } = await import('playwright-core');
-  const { server, close } = createLobbyServer({ mpqDir: root });
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  t.after(close);
+  let base;
+  if (bundled) {
+    base = await staticBundle(t, root);
+  } else {
+    const { server, close } = createLobbyServer({ mpqDir: root });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    t.after(close);
+    base = `http://127.0.0.1:${server.address().port}`;
+  }
   const browser = await chromium.launch({ executablePath });
   t.after(() => browser.close());
   const context = await browser.newContext({ viewport, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
@@ -83,7 +120,7 @@ test('Brood War syncs its host MPQs and plays a skirmish with landscape touch co
   });
 
   // Keep the same starts and starting camera across runs on the host test map.
-  await page.addInitScript(() => {
+  await page.addInitScript(bundled => {
     Object.defineProperty(crypto, 'getRandomValues', {
       value: array => { array[0] = 42; return array; },
     });
@@ -93,17 +130,64 @@ test('Brood War syncs its host MPQs and plays a skirmish with landscape touch co
       window.startedSounds++;
       return start.apply(this, args);
     };
-  });
-  await page.route('**/wasm/openbw.wasm', route => route.fulfill({ status: 404 }), { times: 1 });
-  await page.goto(`http://127.0.0.1:${server.address().port}/broodwar/`);
-  await waitForText(page, '#sync-status', /OpenBW is missing.*build_openbw_wasm\.sh/);
-  assert.equal(manifestRequests, 0, 'Check the engine before looking up game files');
-  assert.deepEqual(downloads, []);
-  await page.getByRole('button', { name: 'Retry' }).tap();
-  await waitForText(page, '#sync-status', /Game files saved on this device/, 60_000);
+    if (bundled) {
+      window.hostCloses = 0;
+      window.WargameHost = { close: () => window.hostCloses++ };
+      window.cacheAttempts = 0;
+      indexedDB.open = () => {
+        window.cacheAttempts++;
+        throw new Error('IndexedDB is disabled');
+      };
+    }
+  }, bundled);
+  if (!bundled) {
+    await page.route('**/wasm/openbw.wasm', route => route.fulfill({ status: 404 }), { times: 1 });
+  }
+  await page.goto(base + '/broodwar/');
+  if (bundled) {
+    await waitForText(page, '#sync-status', /^Bundled game files ready$/, 60_000);
+    assert.equal(manifestRequests, 0, 'Only the static manifest should be needed');
+    await page.getByRole('button', { name: 'Back to Wargame' }).tap();
+    assert.equal(await page.evaluate(() => window.hostCloses), 1);
+  } else {
+    await waitForText(page, '#sync-status', /OpenBW is missing.*build_openbw_wasm\.sh/);
+    assert.equal(manifestRequests, 0, 'Check the engine before looking up game files');
+    assert.deepEqual(downloads, []);
+    await page.getByRole('button', { name: 'Retry' }).tap();
+    await waitForText(page, '#sync-status', /Game files saved on this device/, 60_000);
+    assert.equal(await page.getByRole('button', { name: 'Back to Wargame' }).count(), 0);
+  }
   assert.ok(downloads.some(path => /stardat\.mpq$/i.test(path)));
   assert.ok(downloads.some(path => /broodat\.mpq$/i.test(path)));
   assert.ok(downloads.some(path => /ICCup%20Python%201\.3\.scx$/i.test(path)));
+  assert.ok(!downloads.some(path => /\/(broodwar|starcraft)\.mpq$/i.test(path)), 'Loose maps skip the disc archives');
+  if (bundled) {
+    assert.equal(await page.evaluate(() => window.cacheAttempts), 0);
+    const firstLoad = downloads.splice(0);
+    await page.reload();
+    await waitForText(page, '#sync-status', /^Bundled game files ready$/, 60_000);
+    assert.deepEqual(downloads, firstLoad, 'Reload reads each local asset directly again');
+  } else {
+    await checkServerCache(page, downloads);
+  }
+  await playMatch(page, session);
+  if (bundled) {
+    await page.locator('#menu').tap();
+    const exit = page.getByRole('button', { name: 'Back to Wargame' });
+    await exit.waitFor({ state: 'visible' });
+    if (process.env.BW_BUNDLE_SCREENSHOT) {
+      await page.screenshot({ path: process.env.BW_BUNDLE_SCREENSHOT, scale: 'css' });
+    }
+    await exit.tap();
+    assert.equal(await page.evaluate(() => window.hostCloses), 1);
+    assert.equal(await page.evaluate(() => window.cacheAttempts), 0);
+  } else {
+    await checkRetry(page);
+  }
+  assert.deepEqual(errors, []);
+}
+
+async function checkServerCache(page, downloads) {
   const cached = await page.evaluate(() => new Promise((resolve, reject) => {
     const request = indexedDB.open('wargame-broodwar', 1);
     request.onsuccess = () => {
@@ -120,6 +204,9 @@ test('Brood War syncs its host MPQs and plays a skirmish with landscape touch co
   await page.reload();
   await waitForText(page, '#sync-status', /Game files loaded from this device/);
   assert.deepEqual(downloads, []);
+}
+
+async function playMatch(page, session) {
   await page.locator('#maps').selectOption({ label: 'ICCup Python 1.3' });
   await page.locator('#start').tap();
   await waitForText(page, '#supply', /^4\/10$/);
@@ -182,9 +269,11 @@ test('Brood War syncs its host MPQs and plays a skirmish with landscape touch co
   await page.touchscreen.tap(272, 276);
   await page.getByRole('button', { name: 'Place here', exact: true }).tap();
   await waitForText(page, '#supply', /^5\/18$/, 25_000);
-  if (process.env.BW_SCREENSHOT) await page.screenshot({ path: process.env.BW_SCREENSHOT, scale: 'css' });
   assert.ok(await page.locator('#game').isVisible());
+}
 
+async function checkRetry(page) {
+  if (process.env.BW_SCREENSHOT) await page.screenshot({ path: process.env.BW_SCREENSHOT, scale: 'css' });
   // An unreadable archive sends the player to Retry after the worker has
   // taken control of the canvases. Retry replaces both canvases.
   const brokenArchive = 'Invalid archive';
@@ -203,5 +292,4 @@ test('Brood War syncs its host MPQs and plays a skirmish with landscape touch co
   await page.locator('#minimap').waitFor({ state: 'visible' });
   const { width, height } = await page.locator('#minimap').boundingBox();
   assert.deepEqual({ width, height }, { width: 116, height: 116 });
-  assert.deepEqual(errors, []);
-});
+}

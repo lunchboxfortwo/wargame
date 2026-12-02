@@ -2,6 +2,24 @@ extends SceneTree
 
 const Launcher := preload("res://game/launcher.tscn")
 const Prefs := preload("res://net/preferences.gd")
+const LauncherScript := preload("res://game/launcher.gd")
+
+class TestPlugin extends RefCounted:
+	var bundled := false
+	var launches := 0
+
+	func hasBundledBroodWar() -> bool:
+		return bundled
+
+	func openBroodWar() -> void:
+		launches += 1
+
+
+class TestLauncher extends LauncherScript:
+	var plugin := TestPlugin.new()
+
+	func _broodwar_plugin() -> Object:
+		return plugin
 
 var failures := 0
 var map_presses := 0
@@ -13,6 +31,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var launcher = Launcher.instantiate()
+	launcher.set_script(TestLauncher)
 	root.add_child(launcher)
 	var menu = launcher.menu
 	for frame in 4:
@@ -31,7 +50,13 @@ func _run() -> void:
 		var had_prefs := FileAccess.file_exists(Prefs.PATH)
 		var saved := FileAccess.get_file_as_bytes(Prefs.PATH) if had_prefs else PackedByteArray()
 		_check(Prefs.save_online("Player", "file:///tmp") == OK, "Could not set the test lobby URL.")
+		launcher.plugin.bundled = true
 		broodwar.pressed.emit()
+		_check(launcher.plugin.launches == 1 and not stage.settings_sheet.is_visible_in_tree(),
+			"Bundled Brood War must open directly without Settings.")
+		launcher.plugin.bundled = false
+		broodwar.pressed.emit()
+		_check(launcher.plugin.launches == 1, "The public build must use the server URL fallback.")
 		_check(stage.settings_sheet.is_visible_in_tree() and stage.settings_error.text.contains("Brood War"),
 			"Brood War must open Settings with a server URL prompt.")
 		if had_prefs:

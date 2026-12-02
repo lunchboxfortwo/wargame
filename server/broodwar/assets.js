@@ -24,7 +24,7 @@ function cacheRequest(db, mode, action) {
 const classic = ['patch_rt.mpq', 'broodat.mpq', 'stardat.mpq'];
 const discs = ['broodwar.mpq', 'starcraft.mpq'];
 
-function pickArchives(entries, useDiscMaps) {
+export function pickArchives(entries, useDiscMaps) {
   const byName = new Map(entries.map(entry => [entry.name.toLowerCase(), entry]));
   const hasClassic = classic.slice(1).every(name => byName.has(name));
   // Keep the much larger CD archives out of the first sync when loose maps
@@ -53,19 +53,21 @@ async function download(entry, advance) {
   return blob;
 }
 
-export async function syncAssets(progress) {
-  const response = await fetch('/api/broodwar/manifest');
+export async function syncAssets(progress, { manifestUrl = '/api/broodwar/manifest', onBundled = () => {} } = {}) {
+  const response = await fetch(manifestUrl);
   if (!response.ok) throw new Error('Could not read the game files on this server.');
   const manifest = await response.json();
   if (!manifest.available) return null;
 
   const archives = pickArchives(manifest.mpqs, !manifest.maps.length);
+  const bundled = manifest.bundled === true;
+  if (bundled) onBundled();
   const entries = [...archives, ...manifest.maps];
   const total = entries.reduce((sum, entry) => sum + entry.size, 0);
   let loaded = 0;
   let transferred = false;
   let cacheAvailable = true;
-  const db = await openCache().catch(() => { cacheAvailable = false; });
+  const db = bundled ? null : await openCache().catch(() => { cacheAvailable = false; });
   const files = new Map();
   try {
     for (const entry of entries) {
@@ -92,7 +94,8 @@ export async function syncAssets(progress) {
     return {
       archives: archives.map(({ name }) => files.get(name)),
       maps: manifest.maps.map(({ name, path }) => ({ name, blob: files.get(path) })),
-      status: cacheAvailable ? (transferred ? 'Game files saved on this device' : 'Game files loaded from this device') :
+      status: bundled ? 'Bundled game files ready' :
+        cacheAvailable ? (transferred ? 'Game files saved on this device' : 'Game files loaded from this device') :
         'Game files ready. Device storage is unavailable.',
     };
   } finally {

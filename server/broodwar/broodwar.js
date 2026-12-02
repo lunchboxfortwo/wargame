@@ -14,6 +14,7 @@ const audio = $('audio');
 const boxMode = $('box-mode');
 const landscape = matchMedia('(orientation: landscape)');
 const card = $('card');
+const host = window.WargameHost;
 let worker, audioContext, master;
 let muted = false;
 let gameState;
@@ -246,22 +247,31 @@ async function loadAssets() {
   syncInProgress = true;
   clearSetupError();
   try {
-    setStatus('Checking OpenBW on this server…');
+    setStatus(host ? 'Loading bundled game files…' : 'Checking OpenBW on this server…');
     const engineFiles = await Promise.all(
       ['openbw.js', 'openbw.wasm'].map(file => fetch(`./wasm/${file}`, { method: 'HEAD' })),
     ).catch(() => null);
     if (engineFiles?.some(response => response.status === 404)) {
-      return showSetupError('OpenBW is missing on this server. Run tools/build_openbw_wasm.sh on the server.', false);
+      return showSetupError(host ? 'The bundled OpenBW engine is missing.' :
+        'OpenBW is missing on this server. Run tools/build_openbw_wasm.sh on the server.', false);
     }
     if (!engineFiles?.every(response => response.ok)) {
-      return showSetupError('Could not check the OpenBW engine on this server. Try again.', false);
+      return showSetupError(host ? 'Could not check the bundled OpenBW engine. Try again.' :
+        'Could not check the OpenBW engine on this server. Try again.', false);
     }
     progress.hidden = false;
     progress.removeAttribute('value');
+    let bundled = false;
     const assets = await syncAssets((loaded, total, filename) => {
       progress.max = Math.max(total, 1);
       progress.value = loaded;
-      setStatus(`Syncing ${filename} · ${Math.floor(100 * loaded / progress.max)}%`);
+      if (!bundled) setStatus(`Syncing ${filename} · ${Math.floor(100 * loaded / progress.max)}%`);
+    }, {
+      manifestUrl: host ? './manifest.json' : undefined,
+      onBundled: () => {
+        bundled = true;
+        setStatus('Loading bundled game files…');
+      },
     });
     if (assets) prepareEngine(assets);
     else showSetupError('No game archives on this server. Choose the files from your Brood War installation.');
@@ -372,7 +382,9 @@ $('skirmish').addEventListener('submit', event => {
     return;
   }
   openAudio();
-  document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
+  if (!host) {
+    document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
+  }
   start.disabled = true;
   setStatus('Starting Skirmish…');
   post('start', {
@@ -385,6 +397,10 @@ $('skirmish').addEventListener('submit', event => {
 });
 
 $('retry').addEventListener('click', loadAssets);
+for (const button of document.querySelectorAll('[data-close-host]')) {
+  button.hidden = !host;
+  button.addEventListener('click', () => host?.close());
+}
 $('upload').addEventListener('change', event => {
   const assets = uploadedAssets(event.target.files);
   clearSetupError();

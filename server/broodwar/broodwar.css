@@ -64,6 +64,7 @@ select, progress { width: 100%; }
 .sync input { min-height: 44px; max-width: 100%; }
 progress { height: 5px; accent-color: var(--amber); }
 .races { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.setup-actions { display: grid; grid-auto-flow: column; gap: 8px; }
 .primary { background: var(--amber); color: #17130d; font-weight: 720; }
 
 #game, #battlefield { position: absolute; inset: 0; width: 100%; height: 100%; }

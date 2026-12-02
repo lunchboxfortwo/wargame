@@ -62,7 +62,17 @@ static func broodwar_url(server_url: String) -> String:
 	return base + "/broodwar/"
 
 
+func _broodwar_plugin() -> Object:
+	if Engine.has_singleton("WargameBroodWar"):
+		return Engine.get_singleton("WargameBroodWar")
+	return null
+
+
 func open_broodwar() -> void:
+	var plugin := _broodwar_plugin()
+	if plugin != null and plugin.hasBundledBroodWar():
+		plugin.openBroodWar()
+		return
 	var url := broodwar_url(Prefs.load_values(Prefs.PATH, "").server)
 	if url.is_empty():
 		menu.open_broodwar_settings()
