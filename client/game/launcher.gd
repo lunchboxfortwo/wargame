@@ -12,6 +12,8 @@ const OnlineMatch := preload("online_match.gd")
 const Session := preload("res://net/online_session.gd")
 const Menu := preload("res://ui/skirmish_menu.gd")
 const Audio := preload("res://audio/sfx.gd")
+const Directory := preload("res://net/lobby_directory.gd")
+const Prefs := preload("res://net/preferences.gd")
 
 var settings := {"player": "teutons", "opponent": "ottomans", "map": "archipelago_river", "difficulty": 1}
 var arena
@@ -40,6 +42,32 @@ func show_setup() -> void:
 
 func preview_map() -> void:
 	_open_map(true)
+
+
+static func broodwar_url(server_url: String) -> String:
+	var base := Directory.server_url(server_url)
+	if base.is_empty() or base.contains("\\") or base.contains("\t") or base.contains("\n") or base.contains("\r"):
+		return ""
+	var authority := base.get_slice("://", 1).get_slice("/", 0)
+	var pattern := RegEx.create_from_string("^(\\[[0-9a-fA-F:.]+\\]|[a-zA-Z0-9._-]+)(?::([0-9]+))?$")
+	var match_info := pattern.search(authority)
+	if match_info == null:
+		return ""
+	var host := match_info.get_string(1)
+	if host.begins_with("[") and not host.substr(1, host.length() - 2).is_valid_ip_address():
+		return ""
+	var port := match_info.get_string(2)
+	if not port.is_empty() and (port.to_int() < 1 or port.to_int() > 65535):
+		return ""
+	return base + "/broodwar/"
+
+
+func open_broodwar() -> void:
+	var url := broodwar_url(Prefs.load_values(Prefs.PATH, "").server)
+	if url.is_empty():
+		menu.open_broodwar_settings()
+	elif OS.shell_open(url) != OK:
+		menu.open_broodwar_settings("Could not open Brood War in your browser.")
 
 
 func start_match() -> void:

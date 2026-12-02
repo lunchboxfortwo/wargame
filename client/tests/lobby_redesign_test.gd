@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Launcher := preload("res://game/launcher.tscn")
+const Prefs := preload("res://net/preferences.gd")
 
 var failures := 0
 var map_presses := 0
@@ -18,6 +19,26 @@ func _run() -> void:
 		await process_frame
 	await _swipe_map(menu)
 	var stage = menu._shade
+	_check(launcher.broodwar_url(" https://squire:8080/ ") == "https://squire:8080/broodwar/", "Brood War should use the saved lobby host.")
+	for invalid_url in ["", "file:///tmp", "http://squire:bad", "http://[::1", "https://squire?q=1"]:
+		_check(launcher.broodwar_url(invalid_url).is_empty(), "Brood War must reject an invalid lobby URL.")
+	var broodwar: Button
+	for button: Button in stage.header.find_children("*", "Button", true, false):
+		if button.text == "Brood War":
+			broodwar = button
+	_check(is_instance_valid(broodwar) and broodwar.is_visible_in_tree(), "Launcher must expose Brood War.")
+	if broodwar:
+		var had_prefs := FileAccess.file_exists(Prefs.PATH)
+		var saved := FileAccess.get_file_as_bytes(Prefs.PATH) if had_prefs else PackedByteArray()
+		_check(Prefs.save_online("Player", "file:///tmp") == OK, "Could not set the test lobby URL.")
+		broodwar.pressed.emit()
+		_check(stage.settings_sheet.is_visible_in_tree() and stage.settings_error.text.contains("Brood War"),
+			"Brood War must open Settings with a server URL prompt.")
+		if had_prefs:
+			_check(FileAccess.open(Prefs.PATH, FileAccess.WRITE).store_buffer(saved), "Could not restore launcher preferences.")
+		else:
+			_check(DirAccess.remove_absolute(Prefs.PATH) == OK, "Could not remove temporary launcher preferences.")
+	stage.cancel_settings()
 	stage.open_settings()
 	_check(stage.nickname.is_visible_in_tree() and not stage.frame.visible, "Settings must take focus.")
 	stage.dismiss()
