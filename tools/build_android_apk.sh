@@ -7,6 +7,8 @@ if [[ -d "$HOME/.local/share/wargame/android-sdk/platforms/android-36" ]]; then
     default_sdk="$HOME/.local/share/wargame/android-sdk"
 fi
 export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$default_sdk}}"
+# Gradle rejects conflicting SDK locations even after ANDROID_HOME is set.
+unset ANDROID_SDK_ROOT
 export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk-amd64}"
 sdk_tools="$ANDROID_HOME/build-tools/36.1.0"
 godot="$HOME/.local/share/godot/bin/godot-4.7.2-stable"
