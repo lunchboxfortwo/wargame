@@ -81,8 +81,8 @@ func wall_impact(at: Vector3, outward_normal: Vector3) -> void:
 
 
 func impact_sparks(at: Vector3, direction: Vector3, siege: bool) -> void:
-    var sparks := _particles(_soft_mesh(true), 16 if siege else 5, 0.38,
-        direction + Vector3.UP * 0.75, 64.0, Vector2(1.4, 4.1), Vector2(0.12, 0.35),
+    var sparks := _particles(_soft_mesh(true), 16 if siege else 9, 0.38,
+        direction + Vector3.UP * 0.75, 64.0, Vector2(1.4, 4.1), Vector2(0.20, 0.48),
         [Color(1.0, 0.95, 0.56), Color(1.0, 0.46, 0.12), Color(1.0, 0.24, 0.04, 0.0)],
         Vector3(0.0, -2.0, 0.0), 0.11)
     sparks.explosiveness = 1.0
@@ -91,9 +91,9 @@ func impact_sparks(at: Vector3, direction: Vector3, siege: bool) -> void:
         wall_impact(at, direction)
 
 
-func samurai_slash(at: Vector3, forward: Vector3, tint := Color(0.44, 0.92, 0.84)) -> void:
+func _slash(at: Vector3, forward: Vector3, tint: Color, size: Vector2) -> void:
     var surface := PlaneMesh.new()
-    surface.size = Vector2(2.85, 2.60)
+    surface.size = size
     var slash := MeshInstance3D.new()
     slash.mesh = surface
     slash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -231,3 +231,235 @@ func _play_burst(emitter: CPUParticles3D, at: Vector3) -> void:
     emitter.global_position = at
     emitter.finished.connect(emitter.queue_free)
     emitter.emitting = true
+
+
+func prop(parent: Node3D, shape: Mesh, at: Vector3) -> MeshInstance3D:
+    var marker := MeshInstance3D.new()
+    marker.mesh = shape
+    marker.position = at
+    marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    parent.add_child(marker)
+    return marker
+
+
+func weapon_arc(at: Vector3, forward: Vector3, kind: String, impact: Vector3) -> void:
+    match kind:
+        "battering_ram", "ironclad_ram":
+            var ring := TorusMesh.new()
+            ring.inner_radius = 0.76
+            ring.outer_radius = 1.05
+            ring.rings = 16
+            ring.ring_segments = 6
+            var center := at + forward * 1.1
+            center.y -= 0.62
+            _streak(ring, center, 0.0, Color("#f4bf82"), Vector3(2.1, 0.30, 2.1))
+            work_burst(impact, -forward, "Wood")
+            _chip_burst(impact, -forward, Color("#a99d8a"), 5)
+            dust(center, 1.65)
+        "spearman", "light_cavalry", "heavy_knight":
+            var lance := CylinderMesh.new()
+            lance.radial_segments = 5
+            lance.top_radius = 0.0
+            lance.bottom_radius = 0.17
+            lance.height = 2.9
+            var flash := _streak(lance, at + forward * 1.24, atan2(forward.x, forward.z),
+                Color("#d8f8ff"), Vector3(0.18, 1.45, 0.18))
+            flash.rotate_object_local(Vector3.RIGHT, PI * 0.5)
+        "teutonic_knight":
+            _slash(at + forward * 0.44, forward, Color("#ffd466"), Vector2(4.2, 3.45))
+        "samurai":
+            _slash(at + forward * 0.32, forward, Color("#66ffff"), Vector2(3.65, 3.25))
+        _:
+            _slash(at + forward * 0.33, forward, Color("#b9dcff"), Vector2(3.65, 3.05))
+
+
+func _streak(shape: Mesh, at: Vector3, yaw: float, tint: Color, growth: Vector3) -> MeshInstance3D:
+    var marker := prop(self, shape, to_local(at))
+    marker.rotation.y = yaw
+    var material := _material(tint)
+    material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    marker.material_override = material
+    var tween := marker.create_tween().set_parallel()
+    tween.tween_property(marker, "scale", growth, 0.23)
+    tween.tween_property(material, "albedo_color:a", 0.0, 0.23)
+    tween.chain().tween_callback(marker.queue_free)
+    return marker
+
+
+func dust(at: Vector3, size := 1.0) -> void:
+    if DisplayServer.get_name() == "headless":
+        return
+    var puff := _particles(_soft_mesh(false), 4, 0.43, Vector3.UP, 72.0,
+        Vector2(0.45, 1.5), Vector2(0.26, 0.52) * size,
+        [Color("#ccab8399"), Color("#c5a28166"), Color("#d5b69500")], Vector3.UP * 0.14, 0.18 * size)
+    puff.explosiveness = 1.0
+    puff.scale_amount_curve = _curve(0.5, 1.25, 1.8)
+    _play_burst(puff, at)
+
+
+func work_burst(at: Vector3, direction: Vector3, resource: String) -> void:
+    if DisplayServer.get_name() == "headless":
+        return
+    var tint: Color = {
+        "Wood": Color("#edb167"), "Gold": Color("#ffd857"), "Metal": Color("#abdeff"),
+        "Food": Color("#e3cd62"), "": Color("#ffda96"),
+    }.get(resource, Color.WHEAT)
+    if resource in ["Gold", "Metal"]:
+        _chip_burst(at, direction, Color("#918b86"), 4)
+    var chips := resource in ["Wood", "Food"]
+    var burst := _particles(_stone_mesh() if chips else _soft_mesh(true), 8, 0.42,
+        direction + Vector3.UP * 1.1, 80.0 if resource == "Food" else 55.0, Vector2(2.0, 4.3),
+        Vector2(0.85, 1.65) if chips else Vector2(0.24, 0.49),
+        [tint.lightened(0.46), tint, Color(tint, 0.0)], Vector3.DOWN * 7.4, 0.14)
+    burst.explosiveness = 1.0
+    burst.angular_velocity_min = -220.0
+    burst.angular_velocity_max = 220.0
+    _play_burst(burst, at)
+    if resource in ["Wood", ""]:
+        dust(at, 0.72)
+
+
+func _chip_burst(at: Vector3, direction: Vector3, tint: Color, count: int) -> void:
+    if DisplayServer.get_name() == "headless":
+        return
+    var chips := _particles(_stone_mesh(), count, 0.52, direction + Vector3.UP, 56.0,
+        Vector2(1.8, 3.7), Vector2(0.64, 1.21),
+        [tint.lightened(0.38), tint, Color(tint, 0.0)], Vector3.DOWN * 7.4, 0.15)
+    chips.explosiveness = 1.0
+    chips.angular_velocity_min = -200.0
+    chips.angular_velocity_max = 200.0
+    _play_burst(chips, at)
+
+
+func fishing_splash(at: Vector3, direction: Vector3) -> void:
+    if DisplayServer.get_name() == "headless":
+        return
+    var spray := _particles(_soft_mesh(false), 8, 0.40, direction + Vector3.UP * 1.4,
+        38.0, Vector2(2.0, 3.9), Vector2(0.14, 0.32),
+        [Color("#e4ffff"), Color("#72d6ffcc"), Color("#72d6ff00")], Vector3.DOWN * 8.0, 0.26)
+    spray.explosiveness = 1.0
+    _play_burst(spray, at)
+
+
+func wobble(model: Node3D) -> void:
+    var running: Tween = model.get_meta("chop_wobble", null) if model.has_meta("chop_wobble") else null
+    if running and running.is_running():
+        running.kill()
+    var sway := model.create_tween()
+    model.set_meta("chop_wobble", sway)
+    sway.tween_property(model, "rotation:z", 0.105, 0.06)
+    sway.tween_property(model, "rotation:z", -0.06, 0.09)
+    sway.tween_property(model, "rotation:z", 0.0, 0.14)
+
+
+func fall(root: Node3D, model: Node3D, unit: bool, height: float) -> void:
+    root.reparent(self)
+    root.name = "UnitTopple" if unit else "BuildingCollapse"
+    dust(root.global_position, 1.4 if unit else 2.7)
+    if not unit:
+        wall_impact(root.global_position + Vector3.UP * height * 0.45, Vector3.ZERO)
+    var fading: Dictionary = {}
+    if DisplayServer.get_name() != "headless":
+        for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+            mesh.material_overlay = null
+            mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+            if not mesh.mesh:
+                continue
+            for surface in mesh.mesh.get_surface_count():
+                var source := mesh.get_active_material(surface) as BaseMaterial3D
+                if not source:
+                    continue
+                if not fading.has(source):
+                    var fade := source.duplicate() as BaseMaterial3D
+                    fade.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+                    fading[source] = fade
+                mesh.set_surface_override_material(surface, fading[source])
+    var tween := root.create_tween().set_parallel()
+    tween.tween_property(model, "rotation:z", 1.48 if unit else 0.18, 0.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+    tween.tween_property(model, "position:y", 0.05 if unit else -height, 0.47).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+    for source: BaseMaterial3D in fading:
+        tween.tween_property(fading[source], "albedo_color:a", 0.0, 0.20).set_delay(0.35)
+    tween.tween_interval(0.55)
+    tween.chain()
+    tween.tween_callback(root.queue_free)
+
+
+func build_frame(parent: Node3D, radius: float, height: float) -> Node3D:
+    var frame := Node3D.new()
+    parent.add_child(frame)
+    var span := radius * 0.92
+    var rise := maxf(0.48, height * 0.66)
+    var wood := _material(Color("#c59259"))
+    var post := _box(Vector3(0.14, rise, 0.14), wood)
+    var rail := _box(Vector3(span * 2.0, 0.12, 0.14), wood)
+    for x in [-span, span]:
+        for z in [-span, span]:
+            prop(frame, post, Vector3(x, rise * 0.5, z))
+        prop(frame, rail, Vector3(x, rise, 0)).rotation.y = PI * 0.5
+        prop(frame, rail, Vector3(0, rise, x))
+    return frame
+
+
+func cargo_bundle(parent: Node3D, resource: String, height: float) -> Node3D:
+    var bundle := Node3D.new()
+    bundle.name = "Cargo"
+    bundle.position = Vector3(0, height * 0.73, -0.34)
+    parent.add_child(bundle)
+    var leather := _material(Color("#835231"))
+    match resource:
+        "Wood":
+            var log := CylinderMesh.new()
+            log.radial_segments = 6
+            log.top_radius = 0.115
+            log.bottom_radius = 0.115
+            log.height = 0.86
+            log.material = leather
+            var cut := CylinderMesh.new()
+            cut.radial_segments = 6
+            cut.top_radius = 0.092
+            cut.bottom_radius = 0.092
+            cut.height = 0.025
+            cut.material = _material(Color("#efc17d"))
+            for point in [Vector2(-0.14, -0.04), Vector2(0.10, -0.04), Vector2(-0.02, 0.17)]:
+                prop(bundle, log, Vector3(0, point.x, point.y)).rotation.z = PI * 0.5
+                for end in [-0.43, 0.43]:
+                    prop(bundle, cut, Vector3(end, point.x, point.y)).rotation.z = PI * 0.5
+        "Gold":
+            var sack := SphereMesh.new()
+            sack.radius = 0.31
+            sack.height = 0.62
+            sack.radial_segments = 7
+            sack.rings = 3
+            sack.material = leather
+            prop(bundle, sack, Vector3.ZERO)
+            var nugget := _box(Vector3(0.17, 0.15, 0.19), _material(Color("#ffcc42")))
+            for x in [-0.13, 0.04, 0.19]:
+                prop(bundle, nugget, Vector3(x, 0.22, -0.11)).rotation.z = x * 3.2
+        "Metal":
+            var bar := _box(Vector3(0.62, 0.15, 0.17), _material(Color("#abcde3")))
+            for n in 3:
+                prop(bundle, bar, Vector3(0, n * 0.13 - 0.12, -0.12)).rotation.z = n * 0.08
+        "Food":
+            var stalk := _box(Vector3(0.035, 0.68, 0.045), _material(Color("#dec06b")))
+            var ear := _box(Vector3(0.10, 0.21, 0.105), _material(Color("#ffdd73")))
+            for n in 6:
+                var x := (n - 2.5) * 0.092
+                prop(bundle, stalk, Vector3(x * 0.53, 0, -0.13)).rotation.z = -x
+                prop(bundle, ear, Vector3(x, 0.36 - absf(x) * 0.38, -0.13)).rotation.z = -x
+            prop(bundle, _box(Vector3(0.38, 0.09, 0.16), leather), Vector3(0, 0.02, -0.14))
+    return bundle
+
+
+func _material(tint: Color) -> StandardMaterial3D:
+    var material := StandardMaterial3D.new()
+    material.albedo_color = tint
+    material.roughness = 0.86
+    return material
+
+
+func _box(size: Vector3, material: Material) -> BoxMesh:
+    var shape := BoxMesh.new()
+    shape.size = size
+    shape.material = material
+    return shape
