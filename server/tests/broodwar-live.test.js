@@ -9,7 +9,6 @@ import { createLobbyServer } from '../index.js';
 const viewport = { width: 844, height: 390 };
 const hostChrome = '/opt/google/chrome/chrome';
 const executablePath = process.env.BW_CHROMIUM ?? (existsSync(hostChrome) ? hostChrome : undefined);
-const root = await broodWarDirectory(process.env.BW_MPQ_DIR, userInfo().homedir);
 
 async function waitForText(page, selector, pattern, timeout = 10_000) {
   try {
@@ -50,9 +49,19 @@ async function pixels(page, clip) {
 }
 
 test('Brood War syncs its host MPQs and plays a skirmish with landscape touch controls', {
-  skip: root ? false : 'No BW_MPQ_DIR, bw-mpq, or sc-mpq directory',
   timeout: 120_000,
 }, async t => {
+  const mpqDir = process.env.BW_MPQ_DIR;
+  const engineBuilt = ['openbw.js', 'openbw.wasm'].every(file =>
+    existsSync(new URL(`../broodwar/wasm/${file}`, import.meta.url)));
+  if (!engineBuilt) {
+    const instruction = 'Run bash tools/build_openbw_wasm.sh from the repository root first.';
+    if (mpqDir) assert.fail(`BW_MPQ_DIR is set but the local OpenBW engine is missing. ${instruction}`);
+    return t.skip(`Local OpenBW engine is missing. ${instruction}`);
+  }
+  const root = await broodWarDirectory(mpqDir, userInfo().homedir);
+  if (!root) return t.skip('No BW_MPQ_DIR, bw-mpq, or sc-mpq directory');
+
   const { chromium } = await import('playwright-core');
   const { server, close } = createLobbyServer({ mpqDir: root });
   server.listen(0, '127.0.0.1');
@@ -65,9 +74,11 @@ test('Brood War syncs its host MPQs and plays a skirmish with landscape touch co
   const session = await context.newCDPSession(page);
   const errors = [];
   const downloads = [];
+  let manifestRequests = 0;
   page.on('pageerror', error => errors.push(error.message));
   page.on('request', request => {
     const { pathname } = new URL(request.url());
+    if (pathname === '/api/broodwar/manifest') manifestRequests++;
     if (pathname.startsWith('/api/broodwar/files/')) downloads.push(pathname);
   });
 
@@ -83,7 +94,12 @@ test('Brood War syncs its host MPQs and plays a skirmish with landscape touch co
       return start.apply(this, args);
     };
   });
+  await page.route('**/wasm/openbw.wasm', route => route.fulfill({ status: 404 }), { times: 1 });
   await page.goto(`http://127.0.0.1:${server.address().port}/broodwar/`);
+  await waitForText(page, '#sync-status', /OpenBW is missing.*build_openbw_wasm\.sh/);
+  assert.equal(manifestRequests, 0, 'Check the engine before looking up game files');
+  assert.deepEqual(downloads, []);
+  await page.getByRole('button', { name: 'Retry' }).tap();
   await waitForText(page, '#sync-status', /Game files saved on this device/, 60_000);
   assert.ok(downloads.some(path => /stardat\.mpq$/i.test(path)));
   assert.ok(downloads.some(path => /broodat\.mpq$/i.test(path)));
@@ -167,6 +183,25 @@ test('Brood War syncs its host MPQs and plays a skirmish with landscape touch co
   await page.getByRole('button', { name: 'Place here', exact: true }).tap();
   await waitForText(page, '#supply', /^5\/18$/, 25_000);
   if (process.env.BW_SCREENSHOT) await page.screenshot({ path: process.env.BW_SCREENSHOT, scale: 'css' });
-  assert.deepEqual(errors, []);
   assert.ok(await page.locator('#game').isVisible());
+
+  // An unreadable archive sends the player to Retry after the worker has
+  // taken control of the canvases. Retry replaces both canvases.
+  const brokenArchive = 'Invalid archive';
+  await page.route('**/api/broodwar/files/Broken.mpq', route => route.fulfill({ body: brokenArchive }), { times: 1 });
+  await page.route('**/api/broodwar/manifest', route => route.fulfill({
+    json: { available: true, mpqs: [{ name: 'Broken.mpq', size: brokenArchive.length, mtimeMs: 1 }], maps: [] },
+  }), { times: 1 });
+  await page.reload();
+  await page.locator('#fallback').waitFor({ state: 'visible' });
+  const previousMinimap = await page.locator('#minimap').elementHandle();
+  await page.getByRole('button', { name: 'Retry' }).tap();
+  await waitForText(page, '#sync-status', /Game files loaded from this device/);
+  assert.equal(await previousMinimap.evaluate(canvas => canvas.isConnected), false);
+  await page.locator('#maps').selectOption({ label: 'ICCup Python 1.3' });
+  await page.locator('#start').tap();
+  await page.locator('#minimap').waitFor({ state: 'visible' });
+  const { width, height } = await page.locator('#minimap').boundingBox();
+  assert.deepEqual({ width, height }, { width: 116, height: 116 });
+  assert.deepEqual(errors, []);
 });

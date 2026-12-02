@@ -1,8 +1,6 @@
 import { syncAssets, uploadedAssets } from './assets.js';
 
 const $ = id => document.getElementById(id);
-const battlefield = $('battlefield');
-const minimap = $('minimap');
 const selectionBox = $('selection-box');
 const setup = $('setup');
 const game = $('game');
@@ -143,8 +141,8 @@ function refresh(state) {
     ? `${state.selectionCount} selected`
     : state.selected || 'No selection';
   const max = Math.max(state.mapWidth, state.mapHeight);
-  minimap.style.setProperty('--minimap-width', `${Math.max(44, Math.round(116 * state.mapWidth / max))}px`);
-  minimap.style.setProperty('--minimap-height', `${Math.max(44, Math.round(116 * state.mapHeight / max))}px`);
+  currentMinimap.style.setProperty('--minimap-width', `${Math.max(44, Math.round(116 * state.mapWidth / max))}px`);
+  currentMinimap.style.setProperty('--minimap-height', `${Math.max(44, Math.round(116 * state.mapHeight / max))}px`);
   const hint = $('target-hint');
   hint.hidden = !state.placing && !state.armed;
   hint.textContent = state.placing ? `${state.placing} · Tap a site` : 'Tap a target';
@@ -210,8 +208,8 @@ function onEngineMessage({ data }) {
 }
 
 let canvasTransferred = false;
-let currentBattlefield = battlefield;
-let currentMinimap = minimap;
+let currentBattlefield = $('battlefield');
+let currentMinimap = $('minimap');
 
 function prepareEngine(assets) {
   if (!assets.archives.length) return showSetupError('Choose the MPQ archives from your Brood War installation.');
@@ -247,9 +245,19 @@ async function loadAssets() {
   if (syncInProgress) return;
   syncInProgress = true;
   clearSetupError();
-  progress.hidden = false;
-  progress.removeAttribute('value');
   try {
+    setStatus('Checking OpenBW on this server…');
+    const engineFiles = await Promise.all(
+      ['openbw.js', 'openbw.wasm'].map(file => fetch(`./wasm/${file}`, { method: 'HEAD' })),
+    ).catch(() => null);
+    if (engineFiles?.some(response => response.status === 404)) {
+      return showSetupError('OpenBW is missing on this server. Run tools/build_openbw_wasm.sh on the server.', false);
+    }
+    if (!engineFiles?.every(response => response.ok)) {
+      return showSetupError('Could not check the OpenBW engine on this server. Try again.', false);
+    }
+    progress.hidden = false;
+    progress.removeAttribute('value');
     const assets = await syncAssets((loaded, total, filename) => {
       progress.max = Math.max(total, 1);
       progress.value = loaded;

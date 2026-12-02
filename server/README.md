@@ -10,7 +10,7 @@ The server finds `bw-mpq` or `sc-mpq` in its user's home. Set `BW_MPQ_DIR` if th
 
 In Wargame Settings, save the private server URL and tap **Brood War**. You can also open `/broodwar/` directly in your mobile browser. The game caches the files per server URL after the first sync. If the server has no game files, choose them in the browser instead. In a match, drag to pan and tap the minimap to jump. To construct a building, choose it in the command card, tap a site, then tap **Place here**.
 
-Run the live Chromium test after building the engine. The test uses the host's ICCup Python map and skips on CI hosts without the game directory. Point `BW_CHROMIUM` at a Chromium executable if Chrome is elsewhere. Set `BW_SCREENSHOT` to save the rendered match.
+Run the live Chromium test after building the engine. The test uses the host's ICCup Python map. A plain `npm test` skips the live test when the local engine or game directory is missing. Setting `BW_MPQ_DIR` requires a local engine build. Point `BW_CHROMIUM` at a Chromium executable if Chrome is elsewhere. Set `BW_SCREENSHOT` to save the rendered match.
 
 ```sh
 BW_MPQ_DIR=/path/to/bw-mpq npm test
