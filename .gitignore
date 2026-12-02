@@ -6,3 +6,8 @@
 *.jks
 *.keystore
 /server/node_modules/
+/server/broodwar/wasm/openbw.js
+/server/broodwar/wasm/openbw.wasm
+*.[mM][pP][qQ]
+*.[sS][cC][mM]
+*.[sS][cC][xX]

@@ -4,12 +4,12 @@ const PATH := "user://wargame_prefs.cfg"
 const DEFAULT_SERVER := "http://127.0.0.1:8080"
 
 
-static func load_values(path := PATH) -> Dictionary:
+static func load_values(path := PATH, default_server := DEFAULT_SERVER) -> Dictionary:
 	var config := ConfigFile.new()
 	config.load(path)
 	return {
 		"nickname": config.get_value("online", "nickname", "Player"),
-		"server": config.get_value("online", "server", DEFAULT_SERVER),
+		"server": config.get_value("online", "server", default_server),
 		"muted": config.get_value("audio", "muted", false),
 		"music_enabled": config.get_value("audio", "music_enabled", true),
 	}

@@ -33,7 +33,7 @@ func _open() -> void:
 func show_setup(settings: Dictionary) -> void:
 	_settings = settings
 	_open()
-	_shade.heading("WARGAME", "Skirmish setup", true)
+	_shade.heading("WARGAME", "Skirmish setup", true, launcher.open_broodwar)
 	_shade.navigation(false, launcher.show_online, quick_play)
 	var maps := Stage.section(_shade.body, "Battlefield", "Swipe maps  →")
 	var strip := preload("lobby_carousel.gd").new()
@@ -82,6 +82,10 @@ func show_setup(settings: Dictionary) -> void:
 	_summary = UI.label(_shade.footer, "", 16)
 	_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_update()
+
+
+func open_broodwar_settings(hint := "Enter the server URL for Brood War.") -> void:
+	_shade.prompt_server(hint)
 
 
 func _build_picker(seat: String) -> void:

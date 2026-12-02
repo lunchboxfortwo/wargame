@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { WebSocket, WebSocketServer } from 'ws';
+import { isBroodWarRequest, serveBroodWar } from './broodwar.js';
 import { createDirectory, sendError, TICK_RATE } from './lobby.js';
 
 const MAX_REQUEST_BODY = 4096;
@@ -56,10 +57,14 @@ export function createLobbyServer({
   graceMs = 60_000,
   heartbeatMs = 15_000,
   joinTimeoutMs = 5_000,
+  mpqDir = process.env.BW_MPQ_DIR,
 } = {}) {
   const directory = createDirectory({ now, graceMs });
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 16_384, perMessageDeflate: false });
   const server = createServer({ requestTimeout: 10_000, headersTimeout: 5_000 }, async (request, response) => {
+    // Check the original target before URL parsing normalizes dot segments.
+    const rawPath = request.url?.split('?', 1)[0] ?? '';
+    if (isBroodWarRequest(rawPath)) return serveBroodWar(request, response, rawPath, mpqDir);
     const url = requestUrl(request.url);
     if (!url) return json(response, 400, { error: 'invalid_url' });
     if (request.method === 'GET' && url.pathname === '/health') {

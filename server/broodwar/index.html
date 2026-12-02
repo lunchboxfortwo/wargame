@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#121619">
+  <title>Brood War · Wargame</title>
+  <link rel="icon" href="data:,">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="broodwar.css">
+  <script type="module" src="broodwar.js"></script>
+</head>
+<body>
+  <main id="game" hidden>
+    <canvas id="battlefield" aria-label="Battlefield"></canvas>
+    <div id="selection-box" hidden></div>
+    <header class="hud">
+      <dl class="resources">
+        <div><dt>Minerals</dt><dd id="minerals"></dd></div>
+        <div><dt>Gas</dt><dd id="gas"></dd></div>
+        <div><dt>Supply</dt><dd id="supply"></dd></div>
+      </dl>
+      <div class="tools">
+        <select id="speed" aria-label="Game Speed">
+          <option value="0.75">0.75×</option>
+          <option value="1" selected>1×</option>
+          <option value="2">2×</option>
+          <option value="4">4×</option>
+        </select>
+        <button id="audio" type="button" aria-pressed="true">Audio on</button>
+        <button id="menu" type="button">Menu</button>
+      </div>
+    </header>
+    <canvas id="minimap" aria-label="Live minimap"></canvas>
+    <aside class="command">
+      <div class="command-title">
+        <span id="selection">No selection</span>
+        <button id="box-mode" type="button" aria-pressed="false">Box select</button>
+      </div>
+      <div id="target-hint" hidden></div>
+      <div id="production" hidden>
+        <label id="production-label" for="build-progress"></label>
+        <progress id="build-progress"></progress>
+      </div>
+      <div id="card" aria-label="Command card"></div>
+    </aside>
+    <p id="toast" role="status" hidden></p>
+    <div class="curtain" id="pause" hidden>
+      <section class="panel pause-panel">
+        <h2 id="pause-title">Paused</h2>
+        <button id="resume" type="button">Resume</button>
+        <button id="quit" type="button">Back to Skirmish</button>
+      </section>
+    </div>
+  </main>
+
+  <section id="setup" class="curtain" aria-labelledby="title">
+    <form class="panel" id="skirmish">
+      <div class="setup-title">
+        <h1 id="title">Brood War</h1>
+        <p>Skirmish vs. computer</p>
+      </div>
+      <div class="sync">
+        <p id="sync-status" role="status">Looking for game files…</p>
+        <progress id="sync-progress" aria-label="Game files download"></progress>
+        <button id="retry" type="button" hidden>Retry</button>
+        <label id="fallback" hidden>Choose MPQ archives and maps
+          <input id="upload" type="file" multiple accept=".mpq,.scm,.scx">
+        </label>
+      </div>
+      <label class="map-label">Map
+        <select id="maps" required disabled></select>
+      </label>
+      <div class="races">
+        <label>Your race
+          <select id="player" name="player">
+            <option value="1">Terran</option>
+            <option value="2">Protoss</option>
+            <option value="0">Zerg</option>
+          </select>
+        </label>
+        <label>Computer race
+          <select id="enemy" name="enemy">
+            <option value="0">Zerg</option>
+            <option value="1">Terran</option>
+            <option value="2">Protoss</option>
+          </select>
+        </label>
+      </div>
+      <button class="primary" id="start" disabled>Start Skirmish</button>
+    </form>
+  </section>
+  <div id="rotate" role="status">Rotate your phone to landscape to play.</div>
+</body>
+</html>

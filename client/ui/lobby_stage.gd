@@ -71,7 +71,7 @@ func layout() -> void:
 	UI.resize_targets(self, height)
 
 
-func heading(title: String, detail: String, settings := false) -> void:
+func heading(title: String, detail: String, settings := false, broodwar := Callable()) -> void:
 	var bar := UI.row(header)
 	picture(bar, preload("res://assets/wargame-icon.png"), Vector2(62, 66))
 	var titles := UI.column(bar, 0)
@@ -79,6 +79,9 @@ func heading(title: String, detail: String, settings := false) -> void:
 	UI.label(titles, title, 36, Hud.INK, true)
 	subtitle = UI.label(titles, detail, 16, Hud.AMBER)
 	Audio.toggle_button(UI.button(bar, "Audio On", Callable(), height))
+	if broodwar.is_valid():
+		var action := UI.button(bar, "Brood War", broodwar, height)
+		action.add_theme_color_override("font_color", Hud.AMBER)
 	if settings:
 		var gear := UI.button(bar, "⚙", open_settings, height)
 		gear.tooltip_text = "Settings"
@@ -176,6 +179,12 @@ func field(parent: Container, caption: String, value: String, limit := 0) -> Lin
 
 func open_settings() -> void:
 	reveal(settings_sheet)
+
+
+func prompt_server(hint: String) -> void:
+	settings_error.text = hint
+	open_settings()
+	server.grab_focus()
 
 
 func cancel_settings() -> void:

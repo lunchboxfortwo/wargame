@@ -1,0 +1,10 @@
+{
+  "name": "Brood War · Wargame",
+  "short_name": "Brood War",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "theme_color": "#121619",
+  "background_color": "#0a0d0e"
+}

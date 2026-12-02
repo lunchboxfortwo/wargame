@@ -70,6 +70,7 @@ if [[ -z "$lobby_address" ]]; then
 fi
 # Keep the online UI test from changing the developer’s saved nickname or server.
 WARGAME_TEST_DATA_HOME="$tmp/online-data" run_godot --script res://tests/online_lobby_test.gd -- "http://$lobby_address"
+WARGAME_TEST_DATA_HOME="$tmp/launcher-data" run_godot --script res://tests/lobby_redesign_test.gd
 
 run_godot --quit-after 2
 run_godot --export-debug Android "$tmp/unsigned.apk"
