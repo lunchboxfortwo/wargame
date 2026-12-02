@@ -123,7 +123,7 @@ func _finish_drag(screen: Vector2, canceled: bool) -> void:
 		var actor: Actor = world.actors.get(id)
 		if actor and actor.faction == _controlled_faction() and actor.is_unit() and rectangle.has_point(screen_center(id)):
 			ids.append(id)
-	_select(ids)
+	_select_from_input(ids)
 
 
 func _controlled_faction() -> int:
@@ -132,6 +132,18 @@ func _controlled_faction() -> int:
 
 func _select(ids: Array) -> void:
 	selected = ids
+
+
+func _select_from_input(ids: Array) -> void:
+	_select(ids)
+	var actor := primary_actor()
+	if _can_speak(actor):
+		Audio.play_voice(actor.kind, "select")
+
+
+func _can_speak(actor: Actor) -> bool:
+	return actor != null and actor.is_unit() and actor.hp > 0 \
+		and actor.carrier == 0 and actor.faction == _controlled_faction()
 
 
 func primary_actor() -> Actor:
@@ -188,7 +200,7 @@ func select_idle() -> void:
 		return
 	var id: int = ids[_idle_index % ids.size()]
 	_idle_index += 1
-	_select([id])
+	_select_from_input([id])
 	camera.focus_at(world.actors[id].position)
 
 
@@ -201,7 +213,7 @@ func _army_ids() -> Array:
 
 
 func select_army() -> void:
-	_select(_army_ids())
+	_select_from_input(_army_ids())
 
 
 func unit_types() -> Array:
@@ -223,7 +235,7 @@ func filter_units(kind: String) -> void:
 		ids = world.actors.keys().filter(func(id):
 			var actor: Actor = world.actors[id]
 			return actor.faction == faction and actor.carrier == 0 and actor.is_unit() and actor.kind == kind)
-	_select(ids)
+	_select_from_input(ids)
 
 
 func squad_ids(index: int) -> Array:
@@ -247,7 +259,7 @@ func select_squad(index: int) -> void:
 		# Initialize empty squads to separate halves of the army.
 		ids = army.slice(0, middle) if index == 0 else army.slice(middle)
 		_squads[index] = ids
-	_select(ids)
+	_select_from_input(ids)
 
 
 func _select_tap(actor: Actor, screen: Vector2) -> void:
@@ -263,7 +275,7 @@ func _select_tap(actor: Actor, screen: Vector2) -> void:
 	_last_tap = now
 	_last_tap_kind = actor.kind if actor.is_unit() else ""
 	_last_tap_point = screen
-	_select(ids)
+	_select_from_input(ids)
 
 
 func open_menu(screen: String) -> void:
@@ -336,6 +348,7 @@ func _commit_placement() -> bool:
 	if not world.build_with_worker(_controlled_faction(), placement_kind, _preview_start, _preview_end):
 		return false
 	Audio.play("build")
+	Audio.play_voice("peasant", "build")
 	return true
 
 

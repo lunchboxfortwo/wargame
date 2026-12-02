@@ -5,10 +5,13 @@ signal music_changed(caption: String)
 
 const Prefs := preload("res://net/preferences.gd")
 const Music := preload("music.gd")
+const Voices := preload("voices.gd")
+const VOICE_COOLDOWN_MS := 850
+const VOICE_VOLUME_DB := -4.0
 const RATE := 22050
 const EFFECTS := {
 	"tap": [0.07, 780.0, 420.0, 0.16],
-	"order": [0.16, 480.0, 780.0, 0.10],
+	"order": [0.16, 480.0, 780.0, 0.07],
 	"build": [0.23, 270.0, 140.0, 0.53],
 	"melee": [0.18, 910.0, 250.0, 0.68],
 	"bow": [0.25, 470.0, 170.0, 0.60],
@@ -28,6 +31,10 @@ var muted := false
 var music_enabled := true
 var _players := {}
 var _last_played := {}
+var _voice_player: AudioStreamPlayer
+var _voice_ready_at := 0
+var _last_voice := ""
+var _voice_history := {}
 var _music_player: AudioStreamPlayer
 var _music_job: Thread
 var _tracks := {}
@@ -38,10 +45,18 @@ func _ready() -> void:
 	var prefs := Prefs.load_values()
 	muted = prefs.muted
 	music_enabled = prefs.music_enabled
+	if DisplayServer.get_name() != "headless":
+		_open_voice_player()
 	_music_player = AudioStreamPlayer.new()
 	_music_player.volume_db = Music.VOLUME_DB
 	add_child(_music_player)
 	set_process(false)
+
+
+func _open_voice_player() -> void:
+	_voice_player = AudioStreamPlayer.new()
+	_voice_player.volume_db = VOICE_VOLUME_DB
+	add_child(_voice_player)
 
 
 func _process(_delta: float) -> void:
@@ -66,6 +81,33 @@ static func play(effect: String) -> void:
 	var service := _service()
 	if service:
 		service._play(effect)
+
+
+static func play_voice(kind: String, intent: String) -> void:
+	var service := _service()
+	if service and service.is_node_ready():
+		service._play_voice(kind, intent)
+
+
+func _play_voice(kind: String, intent: String) -> void:
+	var now := Time.get_ticks_msec()
+	if not _voice_player or muted or now < _voice_ready_at or _voice_player.playing:
+		return
+	var bank: String = Voices.UNIT_BANKS.get(kind, "")
+	if bank.is_empty():
+		return
+	var clips := Voices.clips(bank, intent)
+	var clip := clips[0]
+	if clip == _last_voice or (clips[1] != _last_voice and clip == _voice_history.get(clips[0])):
+		clip = clips[1]
+	var stream := ResourceLoader.load(clip, "AudioStream") as AudioStream
+	if not stream:
+		return
+	_voice_ready_at = now + VOICE_COOLDOWN_MS
+	_last_voice = clip
+	_voice_history[clips[0]] = clip
+	_voice_player.stream = stream
+	_voice_player.play()
 
 
 static func toggle_button(button: Button) -> void:
@@ -125,6 +167,8 @@ func _toggle() -> void:
 	muted = not muted
 	Prefs.save_muted(muted)
 	if muted:
+		if _voice_player:
+			_voice_player.stop()
 		for player in _players.values():
 			player.stop()
 	else:
