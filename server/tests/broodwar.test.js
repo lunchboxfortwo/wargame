@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { broodWarDirectory } from '../broodwar.js';
+import { syncAssets } from '../broodwar/assets.js';
 import { createLobbyServer } from '../index.js';
 
 async function directory(t) {
@@ -57,6 +58,37 @@ test('Brood War serves the landscape client and an empty manifest without game f
   assert.equal((await manifest.json()).orientation, 'landscape');
   const assets = await fetch(base + '/api/broodwar/manifest');
   assert.deepEqual(await assets.json(), { available: false, mpqs: [], maps: [] });
+});
+
+test('a static bundled manifest loads local files without opening the server cache', async t => {
+  const manifest = {
+    bundled: true, available: true,
+    mpqs: [{ name: 'StarDat.mpq', size: 3 }],
+    maps: [{ name: 'Test #2.scx', path: 'maps/Test #2.scx', size: 3 }],
+  };
+  const fetch = t.mock.method(globalThis, 'fetch', async url => new Map([
+    ['./manifest.json', Response.json(manifest)],
+    ['/api/broodwar/files/StarDat.mpq', new Response('mpq')],
+    ['/api/broodwar/files/maps/Test%20%232.scx', new Response('map')],
+  ]).get(url));
+  let cacheOpens = 0;
+  const previousCache = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
+  Object.defineProperty(globalThis, 'indexedDB', {
+    configurable: true,
+    value: { open: () => { cacheOpens++; throw new Error('Cache unavailable'); } },
+  });
+  t.after(() => {
+    if (previousCache) Object.defineProperty(globalThis, 'indexedDB', previousCache);
+    else delete globalThis.indexedDB;
+  });
+  const assets = await syncAssets(() => {}, { manifestUrl: './manifest.json' });
+  assert.equal(cacheOpens, 0);
+  assert.deepEqual(fetch.mock.calls.map(call => call.arguments[0]), [
+    './manifest.json', '/api/broodwar/files/StarDat.mpq', '/api/broodwar/files/maps/Test%20%232.scx',
+  ]);
+  assert.equal(await assets.archives[0].text(), 'mpq');
+  assert.equal(await assets.maps[0].blob.text(), 'map');
+  assert.equal(assets.status, 'Bundled game files ready');
 });
 
 test('Brood War lists and streams only supported files contained in the game directory', async t => {

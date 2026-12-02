@@ -16,9 +16,9 @@ if [[ $(uname -s) != Linux || $(uname -m) != x86_64 ]]; then
 fi
 for executable in "$JAVA_HOME/bin/java" "$JAVA_HOME/bin/javac" \
     "$ANDROID_HOME/platform-tools/adb" \
-    "$ANDROID_HOME/build-tools/36.0.0/apksigner" \
-    "$ANDROID_HOME/build-tools/36.0.0/zipalign" \
-    "$ANDROID_HOME/build-tools/36.0.0/aapt2"; do
+    "$ANDROID_HOME/build-tools/36.1.0/apksigner" \
+    "$ANDROID_HOME/build-tools/36.1.0/zipalign" \
+    "$ANDROID_HOME/build-tools/36.1.0/aapt2"; do
     if [[ ! -x "$executable" ]]; then
         echo "Missing required executable: $executable" >&2
         exit 1
@@ -52,10 +52,10 @@ if [[ ! -x "$godot_bin" ]]; then
 fi
 
 if [[ ! -s "$templates/android_debug.apk" || ! -s "$templates/android_release.apk" \
-    || ! -s "$templates/version.txt" ]]; then
+    || ! -s "$templates/android_source.zip" || ! -s "$templates/version.txt" ]]; then
     template_zip="$archive_stem"_export_templates.tpz
     download "$template_zip" f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011
-    for entry in android_debug.apk android_release.apk version.txt; do
+    for entry in android_debug.apk android_release.apk android_source.zip version.txt; do
         unzip -p "$tmp/$template_zip" "templates/$entry" > "$tmp/$entry"
         mv -- "$tmp/$entry" "$templates/$entry"
     done

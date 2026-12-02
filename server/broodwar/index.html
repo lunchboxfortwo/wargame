@@ -50,6 +50,7 @@
         <h2 id="pause-title">Paused</h2>
         <button id="resume" type="button">Resume</button>
         <button id="quit" type="button">Back to Skirmish</button>
+        <button data-close-host type="button" hidden>Back to Wargame</button>
       </section>
     </div>
   </main>
@@ -87,7 +88,10 @@
           </select>
         </label>
       </div>
-      <button class="primary" id="start" disabled>Start Skirmish</button>
+      <div class="setup-actions">
+        <button class="primary" id="start" disabled>Start Skirmish</button>
+        <button data-close-host type="button" hidden>Back to Wargame</button>
+      </div>
     </form>
   </section>
   <div id="rotate" role="status">Rotate your phone to landscape to play.</div>

@@ -16,6 +16,16 @@ Open **Build** from the bottom rail, choose a building, and tap or drag on the m
 
 The signed APK supports ARM64 phones and x86-64 Android devices.
 
+## Play Brood War offline
+
+With the Android build tools below, your classic game files in `~/bw-mpq` or `~/sc-mpq`, and Emscripten (4.0.23) available, run this from the checkout on squire.
+
+```bash
+bash tools/build_personal_apk.sh
+```
+
+Install `build/wargame-personal-debug.apk` and tap **Brood War**. It opens Skirmish in landscape and plays offline. Tap **Back to Wargame** or press Android Back to return to the portrait launcher. Set `BW_MPQ_DIR` to use a different game directory. Keep this APK private because it contains your local game files. The public APK opens Brood War using the server URL saved in Settings. [Game file details](server/README.md)
+
 ## Play online with friends
 
 1. On the server computer, install Node.js 24 and run the following from the repository.
@@ -35,7 +45,7 @@ For an Internet host on Fly.io, create an app, put its name in `server/fly.toml`
 
 ## Build and test
 
-Install Node.js 24, OpenJDK 17, Python 3, Android SDK Platform-Tools, and Build Tools 36.0.0 on Linux. Set `ANDROID_HOME` and `JAVA_HOME` for your installations.
+On Linux, install Node.js (24), OpenJDK (17), Python 3, Android SDK Platform-Tools, `platforms;android-36`, `build-tools;36.1.0`, and `ndk;29.0.14206865`. Set `ANDROID_HOME` and `JAVA_HOME` for your installations.
 
 ```bash
 bash tools/build_android_apk.sh

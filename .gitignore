@@ -1,3 +1,4 @@
+# APKs and temporary Android and Brood War staging directories.
 /build/
 /verify/
 .godot/

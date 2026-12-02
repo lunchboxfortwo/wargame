@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name="com.wargame.broodwar.BroodWarActivity"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:enableOnBackInvokedCallback="false"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape" />
+        <meta-data
+            android:name="org.godotengine.plugin.v2.WargameBroodWar"
+            android:value="com.wargame.broodwar.BroodWarPlugin" />
+    </application>
+</manifest>

@@ -58,7 +58,7 @@ async function assetInfo(root, parts) {
   }
 }
 
-async function manifest(root) {
+export async function broodWarManifest(root) {
   const mpqs = [], maps = [];
   const scan = async prefix => {
     let entries;
@@ -148,7 +148,7 @@ export async function serveBroodWar(request, response, path, mpqDir) {
       return await sendFile(request, response, join(client, entry[0]), entry[1]);
     }
     const root = await broodWarDirectory(mpqDir);
-    if (path === '/api/broodwar/manifest') return json(response, 200, await manifest(root));
+    if (path === '/api/broodwar/manifest') return json(response, 200, await broodWarManifest(root));
 
     let decoded;
     try {
