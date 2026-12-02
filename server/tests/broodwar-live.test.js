@@ -148,9 +148,11 @@ test('Brood War syncs its host MPQs and plays a skirmish with landscape touch co
   await page.touchscreen.tap(371, 250);
   await waitForText(page, '#selection', /[45] selected/);
   await page.waitForFunction(() => window.startedSounds > 0);
+  await page.touchscreen.tap(420, 190);
+  await waitForText(page, '#selection', /Command Center/);
   await page.locator('#box-mode').tap();
   await drag(session, { x: 334, y: 228 }, { x: 549, y: 292 });
-  await waitForText(page, '#selection', /selected|SCV/);
+  await waitForText(page, '#selection', /[45] selected/);
   await page.locator('#box-mode').tap();
   await page.touchscreen.tap(642, 159);
   await page.waitForFunction(() => Number(document.querySelector('#minerals').textContent) >= 100);
